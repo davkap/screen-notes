@@ -628,7 +628,7 @@ $('#keys-reset').onclick = () => {
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 function setSpeed(r){ player.playbackRate = r; $('#speed').value = String(r); }
-function seekBy(d){ if (!S.videoUrl) return; player.currentTime = Math.max(0, Math.min((player.duration || 1e9), player.currentTime + d)); }
+function seekBy(d){ if (!S.videoUrl) return; const t = Math.max(0, Math.min((player.duration || 1e9), player.currentTime + d)); if (S.previewEnd != null && (t < S.previewStart - 0.5 || t > S.previewEnd)) S.previewEnd = null; player.currentTime = t; }
 
 function runAction(id){
   const inReview = !$('#view-review').hidden, inLive = !$('#view-live').hidden, hasVideo = inReview && !!S.videoUrl;
@@ -652,7 +652,7 @@ function runAction(id){
     case 'prevNote': case 'nextNote': {
       const t = player.currentTime, ns = sorted();
       const n = id === 'nextNote' ? ns.find(n => n.t > t + 0.3) : [...ns].reverse().find(n => n.t < t - 1);
-      if (n) player.currentTime = n.t; else toast(id === 'nextNote' ? 'No more notes ahead' : 'No earlier notes');
+      if (n) seekTo(n.t); else toast(id === 'nextNote' ? 'No more notes ahead' : 'No earlier notes');
       return true;
     }
     case 'clipStart': setClipStart(player.currentTime); return true;
@@ -1110,7 +1110,7 @@ function noteItem(n, q, inReview){
   const time = document.createElement('span'); time.className = 'n-time'; time.textContent = fmt(n.t);
   const text = document.createElement('span'); text.className = 'n-text'; highlight(text, n.text, q);
   jump.append(time, text);
-  if (inReview) jump.onclick = () => { player.currentTime = n.t; player.play().catch(() => {}); };
+  if (inReview) jump.onclick = () => { seekTo(n.t); playNow(); };
   else if (S.mode === 'idle') jump.onclick = () => toast('Load the video to jump to this moment.');
   else jump.tabIndex = -1;
   const actions = document.createElement('div'); actions.className = 'n-actions';
@@ -1152,6 +1152,9 @@ player.addEventListener('timeupdate', () => {
   if (S.previewEnd != null && player.currentTime >= S.previewEnd) { player.pause(); S.previewEnd = null; }
 });
 player.addEventListener('seeked', markActive);
+player.addEventListener('seeking', () => {
+  if (S.previewEnd != null && (player.currentTime < S.previewStart - 0.5 || player.currentTime > S.previewEnd)) S.previewEnd = null;
+});
 player.addEventListener('play', () => $('#btn-play').firstChild.textContent = 'Pause ');
 player.addEventListener('pause', () => $('#btn-play').firstChild.textContent = 'Play ');
 player.addEventListener('ratechange', () => { $('#speed').value = String(player.playbackRate); });
@@ -1228,7 +1231,12 @@ $('#btn-clip-preview').onclick = () => {
   if (draft.start == null || draft.end == null) { toast('Set a start and an end first.'); return; }
   playRange(draft.start, draft.end);
 };
-function playRange(a, b){ player.currentTime = a; S.previewEnd = b; player.play().catch(() => {}); }
+function playRange(a, b){ player.currentTime = a; S.previewStart = a; S.previewEnd = b; playNow(); }
+// Start playback; if the browser interrupts play() during a seek, try again once the seek finishes.
+function playNow(){
+  player.play().catch(() => { player.addEventListener('seeked', () => player.play().catch(() => {}), { once: true }); });
+}
+function seekTo(t){ S.previewEnd = null; S.typingPaused = false; player.currentTime = t; }
 
 function clipName(c){ const i = S.clips.indexOf(c) + 1; return `clip-${String(i).padStart(2,'0')}-${slug(c.caption)}`; }
 function renderClips(){
