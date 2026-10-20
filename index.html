@@ -1,0 +1,1563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Screen Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one working column; review splits into video | notes rail, stacking under 900px or in "bigger video" mode */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --sunk:#e4e8ee; --ink:#18202c; --muted:#5a6575; --line:#d3dae3;
+  --accent:#1f5fbf; --accent-ink:#ffffff; --rec:#d4352c; --mark:#ffe08a; --ok:#1f8a4c;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --r:8px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11151b; --surface:#1a1f27; --sunk:#232a34; --ink:#e5e9ef; --muted:#9aa5b5; --line:#2e3642;
+  --accent:#7aa2ff; --accent-ink:#0d1420; --rec:#ff5d52; --mark:#6b5a12; --ok:#4cc27f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11151b; --surface:#1a1f27; --sunk:#232a34; --ink:#e5e9ef; --muted:#9aa5b5; --line:#2e3642;
+  --accent:#7aa2ff; --accent-ink:#0d1420; --rec:#ff5d52; --mark:#6b5a12; --ok:#4cc27f; color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+.wrap{max-width:1280px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px;letter-spacing:-.01em}
+.brand .dot{width:12px;height:12px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 4px color-mix(in srgb,var(--rec) 18%,transparent)}
+.head-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+nav,.seg{display:flex;background:var(--sunk);border-radius:999px;padding:3px}
+nav button,.seg button{border:0;background:none;color:var(--muted);font:500 14px var(--sans);padding:6px 16px;border-radius:999px;cursor:pointer}
+.seg button{padding:4px 12px;font-size:13px}
+nav button[aria-current="true"],.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+nav button:disabled{opacity:.45;cursor:not-allowed}
+
+h1,h2{text-wrap:balance;margin:0}
+h1{font-size:26px;font-weight:600;letter-spacing:-.015em}
+h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+p{margin:0}
+.muted{color:var(--muted)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.spacer{flex:1}
+
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  font:500 14px var(--sans);padding:8px 14px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.rec{background:var(--rec);border-color:var(--rec);color:#fff}
+.btn.big{font-size:16px;padding:12px 20px}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn kbd{font-size:11px;padding:0 4px}
+.btn.primary kbd{background:transparent;border-color:color-mix(in srgb,var(--accent-ink) 45%,transparent);color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.icon-btn{display:inline-grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;cursor:pointer;flex:none}
+.icon-btn svg{width:18px;height:18px}
+.icon-btn[aria-pressed="true"]{background:var(--rec);border-color:var(--rec);color:#fff}
+.icon-btn:disabled{opacity:.4;cursor:not-allowed}
+kbd{font:500 12px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--bg);color:var(--ink);white-space:nowrap}
+.tinput{font:14px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:96px}
+.tinput.wide{font-family:var(--sans);width:100%;min-width:0}
+
+/* Setup */
+.setup{display:grid;gap:24px;padding:28px;max-width:760px}
+.setup-intro{display:grid;gap:8px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.choice{display:grid;gap:4px;padding:16px;border:1px solid var(--line);border-radius:var(--r);cursor:pointer;background:var(--bg);position:relative}
+.choice:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.choice input{position:absolute;opacity:0;pointer-events:none}
+.choice strong{font-weight:600}
+.choice span{color:var(--muted);font-size:14px}
+.opts{display:flex;gap:18px;flex-wrap:wrap}
+.opts label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.start-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.msg{font-size:14px;color:var(--rec)}
+.file-warn{font-size:14px;padding:12px 14px;border-radius:6px;background:color-mix(in srgb,var(--mark) 45%,var(--surface));border:1px solid color-mix(in srgb,var(--mark) 80%,var(--line))}
+.howto{display:grid;gap:6px;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:18px}
+.howto ol{margin:0;padding-left:20px;display:grid;gap:4px}
+
+/* Live */
+.live{display:grid;gap:16px}
+.statusbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px}
+.recdot{width:12px;height:12px;border-radius:50%;background:var(--rec);animation:blink 1.2s steps(2) infinite;flex:none}
+.paused .recdot{animation:none;background:var(--muted)}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.recdot{animation:none}}
+.clock{font:500 22px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.statuslabel{color:var(--muted);font-size:14px}
+.size-ctl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.live-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}
+.size-s .live-grid{grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr)}
+.size-l .live-grid{grid-template-columns:minmax(0,1fr)}
+@media (max-width:900px){.live-grid{grid-template-columns:minmax(0,1fr)!important}}
+.preview{width:100%;aspect-ratio:16/10;max-width:100%;background:#0b0e12;border-radius:var(--r);object-fit:contain;display:block}
+.size-l .preview{order:-1;aspect-ratio:auto;max-height:76vh;min-height:280px}
+.phone-card{padding:20px;display:grid;gap:8px}
+.float-home{display:grid;gap:12px;min-width:0}
+.float-wrap{display:grid;gap:10px;padding:14px}
+.float-head{display:none;align-items:center;gap:10px}
+.float-head .clock{font-size:16px}
+
+/* Composer */
+.composer{display:grid;gap:8px}
+.c-row{display:flex;gap:8px;align-items:center}
+.c-time{font:500 14px var(--mono);font-variant-numeric:tabular-nums;padding:9px 10px;border-radius:6px;background:var(--sunk);color:var(--muted);min-width:68px;text-align:center;flex:none}
+.c-time.locked{background:color-mix(in srgb,var(--rec) 14%,var(--surface));color:var(--rec)}
+.c-input{flex:1;min-width:0;font:15px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:9px 12px}
+.c-input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.c-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.c-foot label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.c-status{color:var(--rec)}
+@media (max-width:520px){.c-save{display:none}}
+
+/* Notes lists */
+.notes-panel{display:flex;flex-direction:column;min-width:0}
+.notes-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.count{font:500 13px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.notes{list-style:none;margin:0;padding:6px;overflow-y:auto;display:grid;gap:2px;align-content:start}
+.note{display:flex;align-items:flex-start;gap:4px;border-radius:6px}
+.note:hover{background:var(--sunk)}
+.note.active{background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.n-jump{flex:1;min-width:0;display:flex;gap:12px;align-items:baseline;text-align:left;border:0;background:none;color:var(--ink);font:15px/1.45 var(--sans);padding:8px 10px;cursor:pointer;border-radius:6px}
+.n-time{font:500 13px var(--mono);font-variant-numeric:tabular-nums;color:var(--accent);flex:none;min-width:52px}
+.n-text{min-width:0;overflow-wrap:anywhere}
+.n-text mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
+.n-actions{display:flex;gap:2px;padding:4px 4px 0 0;opacity:0}
+.note:hover .n-actions,.note:focus-within .n-actions{opacity:1}
+@media (hover:none){.n-actions{opacity:1}}
+.n-actions button{border:0;background:none;color:var(--muted);width:30px;height:30px;border-radius:5px;cursor:pointer;display:grid;place-items:center}
+.n-actions button:hover{background:var(--surface);color:var(--ink)}
+.n-actions svg{width:15px;height:15px}
+.n-edit{flex:1;min-width:0;font:15px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--accent);border-radius:5px;padding:6px 8px;margin:4px}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:14px}
+.live .notes{max-height:340px}
+.size-l .live .notes,.live.size-l .notes{max-height:260px}
+
+/* Review */
+.review{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.review.theater{grid-template-columns:minmax(0,1fr)}
+@media (max-width:900px){.review{grid-template-columns:minmax(0,1fr)}}
+.stage{display:grid;gap:12px;min-width:0}
+.player{width:100%;max-width:100%;background:#0b0e12;border-radius:var(--r);display:block;max-height:68vh}
+.theater .player{max-height:86vh}
+.loader{display:grid;place-items:center;gap:12px;text-align:center;padding:48px 20px;border:2px dashed var(--line);border-radius:var(--r);color:var(--muted)}
+.loader.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.loader strong{color:var(--ink);font-size:17px;font-weight:600}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.playbar select{font:500 14px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+.review-composer{padding:14px}
+.review .notes-panel{position:sticky;top:12px;max-height:calc(100vh - 24px)}
+.review.theater .notes-panel{position:static;max-height:60vh}
+.review .notes{flex:1}
+.search{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.search svg{width:16px;height:16px;color:var(--muted);flex:none}
+.search input{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:15px var(--sans);padding:4px 0}
+.search input:focus{outline:none}
+.search:focus-within{outline:none;box-shadow:inset 0 -2px 0 var(--accent)}
+.shift{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);flex-wrap:wrap}
+.shift input{width:72px;font:14px var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.file-label{position:relative;overflow:hidden}
+.file-label input{position:absolute;inset:0;opacity:0;cursor:pointer}
+
+/* Clips */
+.clipper{padding:16px;display:grid;gap:14px}
+.clip-head{display:grid;gap:4px}
+.clip-head p{font-size:14px}
+.clip-edit{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.field{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.field.grow{flex:1 1 260px;min-width:0}
+.inrow{display:flex;gap:6px;align-items:center}
+.clip-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:14px}
+.clip-actions label{display:flex;gap:6px;align-items:center;cursor:pointer;color:var(--muted)}
+.len{font:500 13px var(--mono);color:var(--muted)}
+.clips{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.clip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.clip-num{font:600 13px var(--mono);color:var(--muted);width:26px}
+.clip-body{min-width:0;display:grid;gap:2px}
+.clip-cap{font-weight:500;overflow-wrap:anywhere}
+.clip-meta{font:13px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.clip-meta .done{color:var(--ok);font-family:var(--sans)}
+.clip-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:620px){.clip{grid-template-columns:auto minmax(0,1fr)}.clip-btns{grid-column:1/-1;justify-content:flex-start}}
+.reel-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:12px;font-size:14px}
+.selbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.selbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.notes-sel{padding:8px 16px;border-bottom:1px solid var(--line)}
+.n-check,.c-check{width:16px;height:16px;margin:12px 0 0 8px;flex:none;accent-color:var(--accent);cursor:pointer}
+.c-check{margin:0}
+.clip.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.clip{grid-template-columns:auto auto minmax(0,1fr) auto}
+@media (max-width:620px){.clip{grid-template-columns:auto auto minmax(0,1fr)}}
+.share-help{font-size:13px;color:var(--muted)}
+.progress{height:4px;background:var(--sunk);border-radius:2px;overflow:hidden;margin-top:4px}
+.progress i{display:block;height:100%;background:var(--accent);width:0}
+
+/* Shortcuts dialog */
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:0;width:min(560px,calc(100% - 32px));max-height:calc(100vh - 48px)}
+dialog::backdrop{background:rgba(10,14,20,.45)}
+.dlg{display:grid;gap:16px;padding:22px}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dlg-head h3{margin:0;font-size:18px;font-weight:600}
+.keys{display:grid;gap:2px}
+.keyrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.keyrow:last-child{border-bottom:0}
+.keyrow .btn{padding:4px 10px;font-size:13px}
+.keyrow.listening kbd{background:color-mix(in srgb,var(--accent) 18%,var(--surface));border-color:var(--accent)}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.settings input{width:100%}
+.dlg-foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:10px 14px;border-radius:8px;font-size:14px;display:flex;gap:14px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:50;max-width:calc(100% - 32px)}
+.toast button{border:0;background:none;color:var(--bg);font:600 14px var(--sans);text-decoration:underline;cursor:pointer}
+
+/* Floating note box (Picture-in-Picture window) */
+body.pip{padding:0;background:var(--surface)}
+body.pip .float-wrap{padding:12px;border:0}
+body.pip .float-head{display:flex}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="dot" aria-hidden="true"></span>Screen Notes</div>
+    <div class="head-right">
+      <button class="btn sm" id="btn-keys" type="button">Shortcuts</button>
+      <nav aria-label="Views">
+        <button id="tab-record" aria-current="true">Record</button>
+        <button id="tab-review" aria-current="false">Review</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- SETUP -->
+  <section id="view-setup" class="panel setup">
+    <div class="setup-intro">
+      <h1>Record your screen and take notes as you go</h1>
+      <p class="muted">Each note is stamped with the moment you start typing or speaking. Afterwards you get the video with your notes beside it, and you can cut clips to send to your players.</p>
+    </div>
+    <div class="choices" role="radiogroup" aria-label="What are you recording?">
+      <label class="choice"><input type="radio" name="kind" value="screen" id="kind-screen" checked>
+        <strong>This computer's screen</strong><span>Records a screen, window or browser tab right here.</span></label>
+      <label class="choice"><input type="radio" name="kind" value="file" id="kind-file">
+        <strong>A video file (game film)</strong><span>Play a saved video here and take notes. Best when you want to rewind and type at the same time.</span></label>
+      <label class="choice"><input type="radio" name="kind" value="phone" id="kind-phone">
+        <strong>My phone's screen</strong><span>Your phone records with its own screen recorder. This page keeps the clock and your notes.</span></label>
+    </div>
+    <div class="opts" id="screen-opts">
+      <label><input type="checkbox" id="opt-mic" checked> Record my microphone too</label>
+    </div>
+    <p class="file-warn" id="file-warn" hidden>You opened Screen Notes as a file, so Chrome asks for the microphone each time voice notes restart. Open it from a web address to make Chrome remember your answer. Keeping Screen Notes in its own window, not a tab next to the film, also helps.</p>
+    <div class="start-row">
+      <button class="btn rec big" id="btn-start">Start recording</button>
+      <span class="msg" id="setup-msg" role="status"></span>
+    </div>
+    <div class="howto" id="howto-screen">
+      <ol>
+        <li>Pick what to share. Recording starts right away.</li>
+        <li>Start typing a note. The timestamp locks on your first key. Press <kbd>Enter</kbd> to save it.</li>
+        <li>Or press the microphone and talk. Each sentence becomes a note.</li>
+        <li>Working in another app? Use <b>Float note box</b> to keep the note box on top of every window.</li>
+      </ol>
+    </div>
+    <div class="howto" id="howto-file" hidden>
+      <ol>
+        <li>Choose the video file. It stays on your computer.</li>
+        <li>Watch with the keys: <kbd>←</kbd> <kbd>→</kbd> jump 5 sec, <kbd>Space</kbd> plays and pauses.</li>
+        <li>Start typing a note. The video pauses and the note gets the video's time. Press <kbd>Enter</kbd> and it keeps playing.</li>
+        <li>While in the note box, <kbd>Alt</kbd>+<kbd>J</kbd> / <kbd>K</kbd> / <kbd>L</kbd> still rewind, pause and skip ahead.</li>
+      </ol>
+    </div>
+    <div class="howto" id="howto-phone" hidden>
+      <ol>
+        <li>Start your phone's screen recorder (Control Center on iPhone, Quick Settings on Android).</li>
+        <li>As soon as it starts, press <b>Start clock</b> here.</li>
+        <li>Take notes on this computer while you work.</li>
+        <li>When done, press Stop, then load the phone video in Review. If notes are a little early or late, shift them by a few seconds.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- LIVE -->
+  <section id="view-live" class="live size-m" hidden>
+    <div class="panel statusbar" id="statusbar">
+      <span class="recdot" aria-hidden="true"></span>
+      <span class="clock" id="live-clock">00:00</span>
+      <span class="statuslabel" id="live-label">Recording</span>
+      <span class="spacer"></span>
+      <div class="size-ctl" id="size-ctl">Preview
+        <div class="seg" role="group" aria-label="Preview size">
+          <button type="button" data-size="s" aria-pressed="false">Small</button>
+          <button type="button" data-size="m" aria-pressed="true">Medium</button>
+          <button type="button" data-size="l" aria-pressed="false">Large</button>
+        </div>
+      </div>
+      <button class="btn" id="btn-float" hidden>Float note box</button>
+      <button class="btn" id="btn-pause">Pause</button>
+      <button class="btn rec" id="btn-stop">Stop</button>
+    </div>
+    <div class="live-grid">
+      <div class="float-home" id="float-home">
+        <div class="panel float-wrap" id="float-wrap">
+          <div class="float-head"><span class="recdot" aria-hidden="true"></span><span class="clock" id="float-clock">00:00</span><span class="muted" style="font-size:13px">Screen Notes</span></div>
+          <div id="live-composer"></div>
+          <p class="muted" style="font-size:13px" id="voice-tip">Watching film in another program? Turn on the microphone and say your notes, so your hands stay on that program's controls.</p>
+        </div>
+        <video id="preview" class="preview" muted autoplay playsinline></video>
+        <div class="panel phone-card" id="phone-card" hidden>
+          <h2>Phone recording</h2>
+          <p>Keep your phone recording. Notes are timed from when you pressed Start clock.</p>
+        </div>
+      </div>
+      <div class="panel notes-panel">
+        <div class="notes-head"><h2>Notes so far</h2><span class="count" id="live-count">0</span></div>
+        <ul class="notes" id="live-notes"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- REVIEW -->
+  <section id="view-review" class="review" hidden>
+    <div class="stage">
+      <div class="loader" id="loader">
+        <strong>Load a recording</strong>
+        <p>Drop a video and a notes file here, or choose them below.</p>
+        <div class="toolbar" style="justify-content:center">
+          <label class="btn primary file-label">Choose video<input type="file" id="file-video" accept="video/*"></label>
+          <label class="btn file-label">Choose notes file<input type="file" id="file-notes" accept=".json,.txt,application/json,text/plain"></label>
+        </div>
+      </div>
+      <video id="player" class="player" controls playsinline hidden></video>
+
+      <div class="toolbar playbar" id="playbar" hidden>
+        <button class="btn" id="btn-back" type="button">−5s <kbd data-k="back"></kbd></button>
+        <button class="btn" id="btn-play" type="button">Play <kbd data-k="play"></kbd></button>
+        <button class="btn" id="btn-fwd" type="button">+5s <kbd data-k="forward"></kbd></button>
+        <label class="size-ctl" for="speed">Speed
+          <select id="speed">
+            <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+        </label>
+        <span class="spacer"></span>
+        <button class="btn" id="btn-theater" type="button" aria-pressed="false">Bigger video <kbd data-k="bigger"></kbd></button>
+      </div>
+
+      <div class="panel review-composer">
+        <div id="review-composer"></div>
+      </div>
+
+      <div class="panel clipper" id="clipper" hidden>
+        <div class="clip-head">
+          <h2>Clips for players</h2>
+          <p class="muted">Mark where a play starts and ends, add a caption, and save it as a short video you can text or email. Tip: the scissors on any note sets this up for you.</p>
+        </div>
+        <div class="clip-edit">
+          <div class="field"><label for="clip-start">Start</label>
+            <div class="inrow"><input id="clip-start" class="tinput" placeholder="0:00.0"><button class="btn sm" id="btn-set-start" type="button">Set to now <kbd data-k="clipStart"></kbd></button></div></div>
+          <div class="field"><label for="clip-end">End</label>
+            <div class="inrow"><input id="clip-end" class="tinput" placeholder="0:00.0"><button class="btn sm" id="btn-set-end" type="button">Set to now <kbd data-k="clipEnd"></kbd></button></div></div>
+          <div class="field grow"><label for="clip-caption">Caption on the clip</label>
+            <input id="clip-caption" class="tinput wide" placeholder="e.g. #12 close out with high hands"></div>
+        </div>
+        <div class="clip-actions">
+          <label><input type="checkbox" id="clip-showcap" checked> Show caption on the video</label>
+          <span class="len" id="clip-len"></span>
+          <span class="spacer"></span>
+          <button class="btn" id="btn-clip-cancel" type="button" hidden>Cancel edit</button>
+          <button class="btn" id="btn-clip-preview" type="button">Preview</button>
+          <button class="btn primary" id="btn-clip-add" type="button">Add clip <kbd data-k="addClip"></kbd></button>
+        </div>
+        <div class="selbar" id="clip-selbar" hidden>
+          <label><input type="checkbox" id="clip-selall"> <span id="clip-selall-label">Select all</span></label>
+          <span id="clip-filter-note"></span>
+        </div>
+        <ul class="clips" id="clips"></ul>
+        <div class="reel-row" id="reel-row" hidden>
+          <span class="muted" id="reel-info"></span>
+          <span class="spacer"></span>
+          <button class="btn primary" id="btn-share-sel" type="button">Share</button>
+          <button class="btn" id="btn-save-sel" type="button">Save</button>
+          <button class="btn" id="btn-reel" type="button">Make one video</button>
+          <span id="reel-out" class="toolbar"></span>
+        </div>
+        <p class="share-help" id="share-help" hidden></p>
+      </div>
+
+      <div class="toolbar" id="review-tools">
+        <button class="btn primary" id="btn-save-video" hidden>Save full video</button>
+        <button class="btn" id="btn-save-notes">Save notes &amp; clips</button>
+        <button class="btn" id="btn-copy-notes">Copy notes as text</button>
+        <label class="btn file-label" id="btn-replace-video" hidden>Load another video<input type="file" id="file-video-2" accept="video/*"></label>
+        <span class="spacer"></span>
+        <div class="shift">
+          <label for="shift-secs">Shift all notes</label>
+          <input type="number" id="shift-secs" value="-2" step="0.5">
+          <span>sec</span>
+          <button class="btn" id="btn-shift">Apply</button>
+        </div>
+      </div>
+    </div>
+    <aside class="panel notes-panel">
+      <div class="notes-head"><h2>Notes</h2><span class="count" id="review-count">0</span></div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="search" placeholder="Search notes" aria-label="Search notes">
+        <kbd data-k="search"></kbd>
+      </div>
+      <div class="selbar notes-sel" id="note-selbar" hidden>
+        <label><input type="checkbox" id="note-selall"> <span id="note-selall-label">Select all shown</span></label>
+        <span class="spacer"></span>
+        <button class="btn sm primary" id="btn-clips-from-notes" type="button" disabled>Make clips</button>
+      </div>
+      <ul class="notes" id="review-notes"></ul>
+    </aside>
+  </section>
+</div>
+
+<dialog id="keys-dialog" aria-labelledby="keys-title">
+  <div class="dlg">
+    <div class="dlg-head"><h3 id="keys-title">Shortcuts &amp; settings</h3><button class="btn sm" id="keys-close" type="button">Done</button></div>
+    <p class="muted" style="font-size:14px">Press <b>Change</b>, then the key you want. Shortcuts work in Review when you're not typing in a box. Press <kbd>Esc</kbd> to leave the note box.</p>
+    <div class="keys" id="keys-list"></div>
+    <div class="settings">
+      <div class="field"><label for="set-skip">Jump back / ahead (sec)</label><input class="tinput" type="number" id="set-skip" min="1" max="60" step="1"></div>
+      <div class="field"><label for="set-lead">Clip starts before note (sec)</label><input class="tinput" type="number" id="set-lead" min="0" max="60" step="1"></div>
+      <div class="field"><label for="set-len">Clip length from note (sec)</label><input class="tinput" type="number" id="set-len" min="2" max="120" step="1"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn sm" id="keys-reset" type="button">Reset to defaults</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-undo" hidden>Undo</button></div>
+
+<template id="composer-tpl">
+  <div class="composer">
+    <div class="c-row">
+      <span class="c-time" title="This note's timestamp. It locks when you start typing or speaking.">00:00</span>
+      <input class="c-input" type="text" placeholder="Type a note, press Enter to save" autocomplete="off" aria-label="Note">
+      <button class="c-mic icon-btn" type="button" aria-pressed="false" title="Speak a note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <button class="c-save btn" type="button">Save</button>
+    </div>
+    <div class="c-foot">
+      <label><input type="checkbox" class="c-auto" checked> Save each spoken sentence as a note</label>
+      <span class="c-status" role="status"></span>
+    </div>
+  </div>
+</template>
+
+<script>
+const $ = s => document.querySelector(s);
+const ICON = {
+  edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
+  clip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/></svg>'
+};
+
+const S = {
+  notes: [], clips: [], mode: 'idle', kind: 'screen', acc: 0, startedAt: 0,
+  recorder: null, chunks: [], streams: [], ac: null, mime: '',
+  videoUrl: null, videoName: '', videoBlob: null, savedVideo: true, savedNotes: true,
+  pip: null, editingClip: null, previewEnd: null, exporting: null, reel: null, reelKey: '',
+  selNotes: new Set(), selClips: new Set()
+};
+let nextId = 1;
+
+/* ---------- storage-safe prefs ---------- */
+function loadPref(key, fallback){ try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (_) { return fallback; } }
+function savePref(key, val){ try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {} }
+
+/* ---------- helpers ---------- */
+function fmt(t){
+  t = Math.max(0, Math.floor(t || 0));
+  const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60, p = n => String(n).padStart(2,'0');
+  return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+function fmtTenth(t){
+  t = Math.max(0, t || 0);
+  const whole = Math.floor(t), tenth = Math.floor((t - whole) * 10 + 1e-6);
+  return `${fmt(whole)}.${tenth}`;
+}
+function parseTime(str){
+  str = String(str).trim();
+  if (!str) return null;
+  const parts = str.split(':').map(Number);
+  if (parts.some(n => isNaN(n))) return null;
+  return parts.reduce((a,b) => a*60 + b, 0);
+}
+function elapsed(){ return S.acc + (S.mode === 'recording' ? (performance.now() - S.startedAt)/1000 : 0); }
+function stamp(){
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+function slug(s){ return (s || 'clip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'clip'; }
+function download(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const canShareFiles = (() => {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] })); }
+  catch (_) { return false; }
+})();
+async function shareBlob(blob, name){
+  const file = new File([blob], name, { type: blob.type });
+  try { await navigator.share({ files: [file], title: name }); }
+  catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Save the clip and send it instead.'); }
+}
+let toastTimer;
+function toast(text, undo){
+  $('#toast-text').textContent = text;
+  $('#toast-undo').hidden = !undo;
+  $('#toast-undo').onclick = () => { undo(); $('#toast').hidden = true; };
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').hidden = true, undo ? 6000 : 2600);
+}
+function sorted(){ return [...S.notes].sort((a,b) => a.t - b.t); }
+function notesAsText(){ return sorted().map(n => `[${fmt(n.t)}] ${n.text}`).join('\n'); }
+function pickMime(){
+  const types = ['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1,opus','video/mp4',
+                 'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+}
+function extFor(type){ return type.includes('mp4') ? 'mp4' : 'webm'; }
+
+/* ---------- settings + shortcuts ---------- */
+const ACTIONS = [
+  { id: 'back',      def: 'ArrowLeft',        label: () => `Jump back ${SET.skip} sec` },
+  { id: 'forward',   def: 'ArrowRight',       label: () => `Jump ahead ${SET.skip} sec` },
+  { id: 'play',      def: 'Space',            label: () => 'Play / pause' },
+  { id: 'slower',    def: '[',                label: () => 'Slower' },
+  { id: 'faster',    def: ']',                label: () => 'Faster' },
+  { id: 'prevNote',  def: 'Shift+ArrowLeft',  label: () => 'Previous note' },
+  { id: 'nextNote',  def: 'Shift+ArrowRight', label: () => 'Next note' },
+  { id: 'note',      def: 'N',                label: () => 'Write a note' },
+  { id: 'clipStart', def: 'I',                label: () => 'Set clip start' },
+  { id: 'clipEnd',   def: 'O',                label: () => 'Set clip end' },
+  { id: 'addClip',   def: 'C',                label: () => 'Add clip' },
+  { id: 'bigger',    def: 'B',                label: () => 'Bigger video' },
+  { id: 'search',    def: '/',                label: () => 'Search notes' },
+  { id: 'backT',     def: 'Alt+J',            label: () => `Jump back ${SET.skip} sec (works while typing)` },
+  { id: 'playT',     def: 'Alt+K',            label: () => 'Play / pause (works while typing)' },
+  { id: 'forwardT',  def: 'Alt+L',            label: () => `Jump ahead ${SET.skip} sec (works while typing)` }
+];
+const DEFAULT_SET = { skip: 5, lead: 5, len: 15 };
+let SET = { ...DEFAULT_SET, ...loadPref('screen-notes-settings', {}) };
+let KEYS = Object.fromEntries(ACTIONS.map(a => [a.id, a.def]));
+Object.assign(KEYS, loadPref('screen-notes-keys', {}));
+
+function comboOf(e){
+  if (['Shift','Control','Alt','Meta'].includes(e.key)) return null;
+  let k = e.key === ' ' ? 'Space' : e.key;
+  if (e.code && /^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+  else if (e.code && /^Digit\d$/.test(e.code) && (e.altKey || e.ctrlKey || e.metaKey)) k = e.code.slice(5);
+  if (k.length === 1) k = k.toUpperCase();
+  const mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.metaKey) mods.push('Cmd');
+  if (e.shiftKey && (k.length > 1 || /^[A-Z]$/.test(k))) mods.push('Shift');
+  return [...mods, k].join('+');
+}
+const KEYNAME = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space', Escape: 'Esc' };
+function keyLabel(c){ return c ? c.split('+').map(p => KEYNAME[p] || p).join(' + ') : '—'; }
+function paintKeys(){
+  document.querySelectorAll('kbd[data-k]').forEach(k => { k.textContent = keyLabel(KEYS[k.dataset.k]); });
+  const h = $('#typing-keys-hint');
+  if (h) h.textContent = `While typing: ${keyLabel(KEYS.backT)} back · ${keyLabel(KEYS.playT)} play/pause · ${keyLabel(KEYS.forwardT)} ahead`;
+  $('#btn-back').firstChild.textContent = `−${SET.skip}s `;
+  $('#btn-fwd').firstChild.textContent = `+${SET.skip}s `;
+}
+
+let capturing = null;
+function renderKeyList(){
+  const list = $('#keys-list'); list.textContent = '';
+  ACTIONS.forEach(a => {
+    const row = document.createElement('div'); row.className = 'keyrow' + (capturing === a.id ? ' listening' : '');
+    const name = document.createElement('span'); name.textContent = a.label();
+    const k = document.createElement('kbd'); k.textContent = capturing === a.id ? 'Press a key…' : keyLabel(KEYS[a.id]);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+    b.textContent = capturing === a.id ? 'Cancel' : 'Change';
+    b.onclick = () => { capturing = capturing === a.id ? null : a.id; renderKeyList(); };
+    row.append(name, k, b); list.append(row);
+  });
+}
+$('#btn-keys').onclick = () => {
+  capturing = null;
+  $('#set-skip').value = SET.skip; $('#set-lead').value = SET.lead; $('#set-len').value = SET.len;
+  renderKeyList(); $('#keys-dialog').showModal();
+};
+$('#keys-close').onclick = () => $('#keys-dialog').close();
+$('#keys-dialog').addEventListener('cancel', e => { if (capturing) { e.preventDefault(); capturing = null; renderKeyList(); } });
+$('#keys-dialog').addEventListener('close', () => { capturing = null; });
+$('#keys-dialog').addEventListener('keydown', e => {
+  if (!capturing) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'Escape') { capturing = null; renderKeyList(); return; }
+  const c = comboOf(e); if (!c) return;
+  const other = Object.keys(KEYS).find(id => KEYS[id] === c && id !== capturing);
+  if (other) KEYS[other] = KEYS[capturing]; // swap so nothing is lost
+  KEYS[capturing] = c;
+  savePref('screen-notes-keys', KEYS);
+  capturing = null; renderKeyList(); paintKeys();
+  if (other) toast(`Swapped with “${ACTIONS.find(a => a.id === other).label()}”`);
+});
+[['#set-skip','skip',1,60],['#set-lead','lead',0,60],['#set-len','len',2,120]].forEach(([id, key, lo, hi]) => {
+  $(id).addEventListener('change', () => {
+    const v = Math.min(hi, Math.max(lo, Math.round(Number($(id).value) || DEFAULT_SET[key])));
+    SET[key] = v; $(id).value = v; savePref('screen-notes-settings', SET); paintKeys(); renderKeyList();
+  });
+});
+$('#keys-reset').onclick = () => {
+  KEYS = Object.fromEntries(ACTIONS.map(a => [a.id, a.def])); SET = { ...DEFAULT_SET };
+  savePref('screen-notes-keys', KEYS); savePref('screen-notes-settings', SET);
+  $('#set-skip').value = SET.skip; $('#set-lead').value = SET.lead; $('#set-len').value = SET.len;
+  renderKeyList(); paintKeys();
+};
+
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+function setSpeed(r){ player.playbackRate = r; $('#speed').value = String(r); }
+function seekBy(d){ if (!S.videoUrl) return; player.currentTime = Math.max(0, Math.min((player.duration || 1e9), player.currentTime + d)); }
+
+function runAction(id){
+  const inReview = !$('#view-review').hidden, inLive = !$('#view-live').hidden, hasVideo = inReview && !!S.videoUrl;
+  switch (id) {
+    case 'note':
+      if (inLive) { liveComposer.input.focus(); return true; }
+      if (inReview) { reviewComposer.input.focus(); return true; }
+      return false;
+    case 'search': if (inReview) { $('#search').focus(); return true; } return false;
+    case 'bigger': if (inReview) { toggleTheater(); return true; } return false;
+  }
+  if (!hasVideo) return false;
+  switch (id) {
+    case 'back': case 'backT': seekBy(-SET.skip); return true;
+    case 'forward': case 'forwardT': seekBy(SET.skip); return true;
+    case 'play': case 'playT': S.typingPaused = false; player.paused ? player.play().catch(() => {}) : player.pause(); return true;
+    case 'slower': case 'faster': {
+      const i = SPEEDS.indexOf(player.playbackRate), j = Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 3 : i) + (id === 'faster' ? 1 : -1)));
+      setSpeed(SPEEDS[j]); toast(`Speed ${SPEEDS[j]}×`); return true;
+    }
+    case 'prevNote': case 'nextNote': {
+      const t = player.currentTime, ns = sorted();
+      const n = id === 'nextNote' ? ns.find(n => n.t > t + 0.3) : [...ns].reverse().find(n => n.t < t - 1);
+      if (n) player.currentTime = n.t; else toast(id === 'nextNote' ? 'No more notes ahead' : 'No earlier notes');
+      return true;
+    }
+    case 'clipStart': setClipStart(player.currentTime); return true;
+    case 'clipEnd': setClipEnd(player.currentTime); return true;
+    case 'addClip': addClipFromEditor(); return true;
+  }
+  return false;
+}
+window.addEventListener('keydown', e => {
+  if ($('#keys-dialog').open) return;
+  const t = e.target;
+  const typing = t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]');
+  const c = comboOf(e); if (!c) return;
+  if (typing && !/^(Ctrl|Alt|Cmd)\+/.test(c)) return;
+  const id = Object.keys(KEYS).find(k => KEYS[k] === c);
+  if (id && runAction(id)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+
+/* ---------- views ---------- */
+function show(view){
+  $('#view-setup').hidden = view !== 'setup';
+  $('#view-live').hidden = view !== 'live';
+  $('#view-review').hidden = view !== 'review';
+  $('#tab-record').setAttribute('aria-current', view !== 'review');
+  $('#tab-review').setAttribute('aria-current', view === 'review');
+  $('#tab-review').disabled = view === 'live';
+  if (view === 'review') renderReview();
+}
+$('#tab-record').onclick = () => { if (S.mode === 'idle') show('setup'); else show('live'); };
+$('#tab-review').onclick = () => show('review');
+
+document.querySelectorAll('input[name="kind"]').forEach(r => r.addEventListener('change', () => {
+  const phone = $('#kind-phone').checked, file = $('#kind-file').checked;
+  $('#screen-opts').hidden = phone || file;
+  $('#howto-screen').hidden = phone || file;
+  $('#howto-phone').hidden = !phone;
+  $('#howto-file').hidden = !file;
+  $('#btn-start').textContent = phone ? 'Start clock' : file ? 'Choose video' : 'Start recording';
+  $('#btn-start').classList.toggle('rec', !file);
+  $('#btn-start').classList.toggle('primary', file);
+  $('#setup-msg').textContent = '';
+}));
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+  $('#kind-phone').checked = true;
+  $('#kind-phone').dispatchEvent(new Event('change'));
+  $('#kind-screen').disabled = true;
+  $('#kind-screen').closest('label').querySelector('span').textContent =
+    'Not available in this browser. Phones cannot record their screen from a web page. Use Chrome or Edge on a computer.';
+}
+
+/* preview size while recording */
+function setPreviewSize(sz){
+  const v = $('#view-live');
+  v.classList.remove('size-s', 'size-m', 'size-l'); v.classList.add('size-' + sz);
+  document.querySelectorAll('#size-ctl button').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === sz));
+  savePref('screen-notes-preview', sz);
+}
+document.querySelectorAll('#size-ctl button').forEach(b => b.onclick = () => setPreviewSize(b.dataset.size));
+setPreviewSize(loadPref('screen-notes-preview', 'm'));
+
+function toggleTheater(force){
+  const on = force ?? !$('#view-review').classList.contains('theater');
+  $('#view-review').classList.toggle('theater', on);
+  $('#btn-theater').setAttribute('aria-pressed', on);
+  $('#btn-theater').firstChild.textContent = on ? 'Smaller video ' : 'Bigger video ';
+  savePref('screen-notes-theater', on);
+}
+$('#btn-theater').onclick = () => toggleTheater();
+
+/* ---------- composer (typing + voice) ---------- */
+function makeComposer(mount, getTime, onSave, hooks = {}){
+  mount.append($('#composer-tpl').content.cloneNode(true));
+  const el = mount.querySelector('.composer');
+  const input = el.querySelector('.c-input'), chip = el.querySelector('.c-time'),
+        mic = el.querySelector('.c-mic'), saveBtn = el.querySelector('.c-save'),
+        auto = el.querySelector('.c-auto'), status = el.querySelector('.c-status');
+  let pending = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false, voiceBase = '', voiceFinal = '';
+
+  function refresh(){
+    chip.textContent = fmt(pending == null ? getTime() : pending);
+    chip.classList.toggle('locked', pending != null);
+  }
+  function lock(back = 0){ if (pending == null) { pending = Math.max(0, getTime() - back); hooks.onStart && hooks.onStart(); } refresh(); }
+  function clear(){ const was = pending != null; input.value = ''; pending = null; voiceBase = ''; voiceFinal = ''; refresh(); if (was && hooks.onEnd) hooks.onEnd(); }
+  function save(){
+    const text = input.value.trim();
+    if (!text) return;
+    onSave({ t: pending ?? getTime(), text });
+    clear();
+  }
+  input.addEventListener('input', () => {
+    if (input.value === '' && !listening) clear(); else lock();
+    refresh();
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); }
+    else if (e.key === 'Escape') { if (input.value) clear(); else input.blur(); }
+  });
+  saveBtn.onclick = save;
+
+  if (!SR) {
+    mic.disabled = true;
+    mic.title = 'Voice notes work in Chrome, Edge and Safari';
+    auto.closest('label').hidden = true;
+  }
+  function setListening(on){
+    listening = on;
+    mic.setAttribute('aria-pressed', on);
+    mic.title = on ? 'Stop listening' : 'Speak a note';
+    status.textContent = on ? 'Listening…' : '';
+  }
+  let waitingVisible = false, lastStart = 0, quickEnds = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && waitingVisible && listening && rec) {
+      waitingVisible = false;
+      try { lastStart = Date.now(); rec.start(); status.textContent = 'Listening…'; } catch (_) {}
+    }
+  });
+  function startVoice(){
+    rec = new SR();
+    rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
+    voiceBase = input.value ? input.value.replace(/\s*$/, ' ') : ''; voiceFinal = '';
+    rec.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) voiceFinal += r[0].transcript; else interim += r[0].transcript;
+      }
+      lock(1); // speech is recognised about a second after you start talking
+      input.value = (voiceBase + voiceFinal + interim).replace(/^\s+/, '');
+      if (auto.checked && voiceFinal.trim() && !interim.trim()) save();
+      refresh();
+    };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        setListening(false); status.textContent = 'Microphone access was blocked. Allow it in the address bar and try again.';
+      } else if (e.error === 'network') {
+        setListening(false); status.textContent = 'Voice notes need an internet connection.';
+      }
+    };
+    // Chrome ends recognition after silence or when the tab is hidden. Restart quietly when we can see the page,
+    // otherwise wait until it is visible again (each restart can trigger a permission prompt on file:// pages).
+    rec.onend = () => {
+      if (!listening) return;
+      if (document.visibilityState === 'hidden') { waitingVisible = true; status.textContent = 'Voice paused while this window is hidden. It restarts when you come back.'; return; }
+      const now = Date.now();
+      quickEnds = now - lastStart < 1500 ? quickEnds + 1 : 0;
+      if (quickEnds >= 3) { setListening(false); status.textContent = 'Voice keeps stopping. Press the microphone to try again.'; return; }
+      setTimeout(() => { if (listening) { try { lastStart = Date.now(); rec.start(); status.textContent = 'Listening…'; } catch (_) {} } }, 250);
+    };
+    try { lastStart = Date.now(); quickEnds = 0; rec.start(); setListening(true); } catch (_) { status.textContent = 'Could not start the microphone.'; }
+  }
+  function stopVoice(){ setListening(false); try { rec && rec.stop(); } catch (_) {} }
+  mic.onclick = () => listening ? stopVoice() : startVoice();
+
+  return { el, input, refresh, stopVoice, save, reset: clear };
+}
+
+const player = $('#player');
+const liveComposer = makeComposer($('#live-composer'), elapsed, addNote);
+const reviewComposer = makeComposer($('#review-composer'), () => player.currentTime || 0, n => { addNote(n); renderReview(); }, {
+  onStart(){ if ($('#opt-autopause').checked && S.videoUrl && !player.paused) { player.pause(); S.typingPaused = true; } },
+  onEnd(){ if (S.typingPaused) { S.typingPaused = false; player.play().catch(() => {}); } }
+});
+{
+  const foot = $('#review-composer .c-foot');
+  const lab = document.createElement('label');
+  lab.innerHTML = '<input type="checkbox" id="opt-autopause"> Pause the video while I write a note';
+  foot.prepend(lab);
+  const hint = document.createElement('span'); hint.className = 'muted'; hint.id = 'typing-keys-hint'; foot.append(hint);
+  $('#opt-autopause').checked = loadPref('screen-notes-autopause', true);
+  $('#opt-autopause').onchange = () => savePref('screen-notes-autopause', $('#opt-autopause').checked);
+}
+reviewComposer.input.placeholder = 'Add a note at the current video time';
+
+function addNote({ t, text }){
+  S.notes.push({ id: nextId++, t: Math.round(t*10)/10, text });
+  S.savedNotes = false;
+  renderLive();
+}
+
+/* ---------- recording ---------- */
+$('#btn-start').onclick = async () => {
+  $('#setup-msg').textContent = '';
+  if ($('#kind-phone').checked) { beginClock('phone'); return; }
+  if ($('#kind-file').checked) {
+    if (!S.videoUrl) { S.notes = []; S.clips = []; S.selNotes.clear(); S.selClips.clear(); }
+    show('review');
+    if (!S.videoUrl) $('#file-video').click();
+    return;
+  }
+  let display;
+  try {
+    display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+  } catch (e) {
+    $('#setup-msg').textContent = 'Screen sharing was cancelled or blocked. Press Start and pick a screen, window or tab.';
+    return;
+  }
+  let mic = null;
+  if ($('#opt-mic').checked) {
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (_) { toast('Microphone blocked. Recording without your voice.'); }
+  }
+  const sysAudio = display.getAudioTracks();
+  let audio = [];
+  if (mic && sysAudio.length) {
+    const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
+    ac.createMediaStreamSource(new MediaStream(sysAudio)).connect(dest);
+    ac.createMediaStreamSource(mic).connect(dest);
+    audio = dest.stream.getAudioTracks(); S.ac = ac;
+  } else audio = mic ? mic.getAudioTracks() : sysAudio;
+
+  const stream = new MediaStream([...display.getVideoTracks(), ...audio]);
+  S.streams = [display, mic].filter(Boolean);
+  S.mime = pickMime();
+  let recorder;
+  try { recorder = new MediaRecorder(stream, S.mime ? { mimeType: S.mime } : {}); }
+  catch (e) {
+    try { S.mime = ''; recorder = new MediaRecorder(stream); }
+    catch (_) { $('#setup-msg').textContent = 'This browser cannot record video. Try Chrome or Edge.'; stopTracks(); return; }
+  }
+  S.chunks = [];
+  recorder.ondataavailable = e => { if (e.data && e.data.size) S.chunks.push(e.data); };
+  recorder.onstop = finishRecording;
+  display.getVideoTracks()[0].addEventListener('ended', stopSession);
+  recorder.start(1000);
+  S.recorder = recorder;
+  $('#preview').srcObject = display;
+  beginClock('screen');
+};
+
+function beginClock(kind){
+  S.kind = kind; S.acc = 0; S.startedAt = performance.now(); S.mode = 'recording';
+  S.notes = []; S.clips = []; S.savedNotes = true; S.reel = null; S.selNotes.clear(); S.selClips.clear();
+  if (kind === 'phone') S.recorder = null;
+  $('#preview').hidden = kind !== 'screen';
+  $('#phone-card').hidden = kind !== 'phone';
+  $('#size-ctl').hidden = kind !== 'screen';
+  $('#btn-pause').textContent = 'Pause';
+  $('#statusbar').classList.remove('paused');
+  $('#live-label').textContent = kind === 'screen' ? 'Recording' : 'Clock running';
+  $('#btn-float').hidden = !('documentPictureInPicture' in window);
+  liveComposer.reset();
+  renderLive();
+  show('live');
+  setTimeout(() => liveComposer.input.focus(), 50);
+}
+
+$('#btn-pause').onclick = () => {
+  if (S.mode === 'recording') {
+    S.acc = elapsed(); S.mode = 'paused';
+    if (S.recorder && S.recorder.state === 'recording') S.recorder.pause();
+    $('#btn-pause').textContent = 'Resume';
+    $('#live-label').textContent = 'Paused';
+    $('#statusbar').classList.add('paused');
+  } else if (S.mode === 'paused') {
+    S.startedAt = performance.now(); S.mode = 'recording';
+    if (S.recorder && S.recorder.state === 'paused') S.recorder.resume();
+    $('#btn-pause').textContent = 'Pause';
+    $('#live-label').textContent = S.kind === 'screen' ? 'Recording' : 'Clock running';
+    $('#statusbar').classList.remove('paused');
+  }
+};
+$('#btn-stop').onclick = stopSession;
+
+function stopTracks(){
+  S.streams.forEach(s => s.getTracks().forEach(t => t.stop()));
+  S.streams = [];
+  if (S.ac) { S.ac.close(); S.ac = null; }
+}
+function stopSession(){
+  if (S.mode === 'idle') return;
+  liveComposer.save(); // keep a half-typed note
+  liveComposer.stopVoice();
+  S.acc = elapsed(); S.mode = 'idle';
+  if (S.pip) S.pip.close();
+  if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop();
+  else { stopTracks(); clearVideo(); show('review'); }
+  $('#preview').srcObject = null;
+}
+function finishRecording(){
+  stopTracks();
+  const type = (S.mime || (S.chunks[0] && S.chunks[0].type) || 'video/webm').split(';')[0];
+  const blob = new Blob(S.chunks, { type });
+  S.chunks = [];
+  setVideo(blob, `screen-notes-${stamp()}.${extFor(type)}`);
+  S.videoBlob = blob; S.savedVideo = false;
+  show('review');
+}
+
+/* ---------- floating note box ---------- */
+$('#btn-float').onclick = async () => {
+  if (S.pip) { S.pip.close(); return; }
+  try {
+    const pip = await documentPictureInPicture.requestWindow({ width: 480, height: 150 });
+    S.pip = pip;
+    [...document.styleSheets].forEach(ss => {
+      try {
+        const st = document.createElement('style');
+        st.textContent = [...ss.cssRules].map(r => r.cssText).join('\n');
+        pip.document.head.append(st);
+      } catch (_) {
+        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ss.href; pip.document.head.append(l);
+      }
+    });
+    const theme = document.documentElement.getAttribute('data-theme');
+    if (theme) pip.document.documentElement.setAttribute('data-theme', theme);
+    pip.document.body.classList.add('pip');
+    pip.document.body.append($('#float-wrap'));
+    $('#btn-float').textContent = 'Bring note box back';
+    pip.addEventListener('pagehide', () => {
+      $('#float-home').prepend(pip.document.getElementById('float-wrap') || $('#float-wrap'));
+      S.pip = null;
+      $('#btn-float').textContent = 'Float note box';
+    });
+    setTimeout(() => liveComposer.input.focus(), 50);
+  } catch (e) { toast('Could not open the floating note box.'); }
+};
+
+/* ---------- live notes ---------- */
+function renderLive(){
+  const list = $('#live-notes');
+  list.textContent = '';
+  const ns = sorted().reverse();
+  $('#live-count').textContent = ns.length + (ns.length === 1 ? ' note' : ' notes');
+  if (!ns.length) {
+    const li = document.createElement('li'); li.className = 'empty';
+    li.textContent = 'Your notes appear here, newest first.';
+    list.append(li); return;
+  }
+  ns.forEach(n => list.append(noteItem(n, '', false)));
+}
+
+/* ---------- video loading ---------- */
+function clearVideo(){
+  if (S.videoUrl) URL.revokeObjectURL(S.videoUrl);
+  S.videoUrl = null; S.videoBlob = null; S.videoName = ''; S.savedVideo = true;
+  player.removeAttribute('src'); player.load();
+}
+// Recorded WebM files often have no length stored; jumping to the end once makes seeking work.
+function fixDuration(v){
+  return new Promise(res => {
+    const go = () => {
+      if (v.duration === Infinity || isNaN(v.duration)) {
+        v.currentTime = 1e101;
+        v.addEventListener('timeupdate', function back(){
+          v.removeEventListener('timeupdate', back);
+          v.addEventListener('seeked', () => res(), { once: true });
+          v.currentTime = 0;
+        });
+      } else res();
+    };
+    if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+  });
+}
+function setVideo(fileOrBlob, name){
+  if (S.videoUrl) URL.revokeObjectURL(S.videoUrl);
+  S.videoUrl = URL.createObjectURL(fileOrBlob);
+  S.videoName = name;
+  S.clips.forEach(c => c.blob = null); S.reel = null;
+  player.src = S.videoUrl;
+  setSpeed(1);
+  fixDuration(player);
+}
+
+/* ---------- review ---------- */
+function renderReview(){
+  const has = !!S.videoUrl;
+  $('#loader').hidden = has;
+  player.hidden = !has;
+  $('#playbar').hidden = !has;
+  $('#clipper').hidden = !has;
+  $('#btn-save-video').hidden = !(has && S.videoBlob);
+  $('#btn-replace-video').hidden = !has;
+  renderNotesList();
+  renderClips();
+}
+function renderNotesList(){
+  const has = !!S.videoUrl;
+  const q = $('#search').value.trim();
+  const list = $('#review-notes');
+  list.textContent = '';
+  const all = sorted();
+  const ns = q ? all.filter(n => n.text.toLowerCase().includes(q.toLowerCase())) : all;
+  $('#review-count').textContent = q ? `${ns.length} of ${all.length}` : `${all.length} ${all.length === 1 ? 'note' : 'notes'}`;
+  if (!ns.length) {
+    const li = document.createElement('li'); li.className = 'empty';
+    li.textContent = all.length ? `No notes match “${q}”.` : 'No notes yet. Load a notes file, or add notes while the video plays.';
+    list.append(li);
+  }
+  ns.forEach(n => list.append(noteItem(n, q, has)));
+  S.shownNotes = ns;
+  paintNoteSel();
+  markActive();
+}
+function paintNoteSel(){
+  const ns = S.shownNotes || [], q = $('#search').value.trim();
+  [...S.selNotes].forEach(id => { if (!S.notes.some(n => n.id === id)) S.selNotes.delete(id); });
+  $('#note-selbar').hidden = !S.videoUrl || !S.notes.length;
+  const all = ns.length > 0 && ns.every(n => S.selNotes.has(n.id));
+  $('#note-selall').checked = all;
+  $('#note-selall').indeterminate = !all && ns.some(n => S.selNotes.has(n.id));
+  $('#note-selall-label').textContent = q ? `Select all ${ns.length} matching` : `Select all ${ns.length}`;
+  const k = S.selNotes.size, b = $('#btn-clips-from-notes');
+  b.disabled = !k;
+  b.textContent = k ? `Make ${k} ${k === 1 ? 'clip' : 'clips'}` : 'Make clips';
+  b.title = `Each clip starts ${SET.lead} sec before the note and runs ${SET.len} sec. Change this in Shortcuts.`;
+}
+$('#note-selall').onchange = () => {
+  (S.shownNotes || []).forEach(n => $('#note-selall').checked ? S.selNotes.add(n.id) : S.selNotes.delete(n.id));
+  renderNotesList();
+};
+$('#btn-clips-from-notes').onclick = () => {
+  const picked = sorted().filter(n => S.selNotes.has(n.id));
+  let made = 0;
+  picked.forEach(n => {
+    const start = Math.max(0, Math.round((n.t - SET.lead)*10)/10);
+    const end = Math.min(duration(), Math.round((n.t - SET.lead + SET.len)*10)/10);
+    if (end - start < 0.5) return;
+    let c = S.clips.find(c => c.start === start && c.caption === n.text);
+    if (!c) { c = { id: nextId++, start, end, caption: n.text, showCaption: true, blob: null }; S.clips.push(c); made++; }
+    S.selClips.add(c.id);
+  });
+  S.selNotes.clear(); S.savedNotes = false;
+  renderNotesList(); renderClips();
+  $('#clipper').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  toast(made ? `Made ${made} ${made === 1 ? 'clip' : 'clips'} and selected them below` : 'Those clips already exist. They are selected below.');
+};
+function highlight(el, text, q){
+  if (!q) { el.textContent = text; return; }
+  const lower = text.toLowerCase(), ql = q.toLowerCase();
+  let i = 0, j;
+  while ((j = lower.indexOf(ql, i)) !== -1) {
+    el.append(text.slice(i, j));
+    const m = document.createElement('mark'); m.textContent = text.slice(j, j + q.length); el.append(m);
+    i = j + q.length;
+  }
+  el.append(text.slice(i));
+}
+function iconBtn(icon, title, fn){
+  const b = document.createElement('button'); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+  b.innerHTML = icon; b.onclick = fn; return b;
+}
+function noteItem(n, q, inReview){
+  const li = document.createElement('li'); li.className = 'note'; li.dataset.id = n.id;
+  if (inReview) {
+    const chk = document.createElement('input'); chk.type = 'checkbox'; chk.className = 'n-check';
+    chk.checked = S.selNotes.has(n.id); chk.setAttribute('aria-label', 'Select note');
+    chk.onchange = () => { chk.checked ? S.selNotes.add(n.id) : S.selNotes.delete(n.id); paintNoteSel(); };
+    li.append(chk);
+  }
+  const jump = document.createElement('button'); jump.className = 'n-jump'; jump.type = 'button';
+  const time = document.createElement('span'); time.className = 'n-time'; time.textContent = fmt(n.t);
+  const text = document.createElement('span'); text.className = 'n-text'; highlight(text, n.text, q);
+  jump.append(time, text);
+  if (inReview) jump.onclick = () => { player.currentTime = n.t; player.play().catch(() => {}); };
+  else if (S.mode === 'idle') jump.onclick = () => toast('Load the video to jump to this moment.');
+  else jump.tabIndex = -1;
+  const actions = document.createElement('div'); actions.className = 'n-actions';
+  if (inReview) actions.append(iconBtn(ICON.clip, 'Make a clip from this note', () => clipFromNote(n)));
+  actions.append(iconBtn(ICON.edit, 'Edit note', () => {
+    const inp = document.createElement('input'); inp.className = 'n-edit'; inp.value = n.text; inp.setAttribute('aria-label', 'Edit note');
+    li.replaceChildren(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = keep => {
+      if (done) return; done = true;
+      if (keep && inp.value.trim()) { n.text = inp.value.trim(); S.savedNotes = false; }
+      rerender();
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    inp.addEventListener('blur', () => finish(true));
+  }));
+  actions.append(iconBtn(ICON.del, 'Delete note', () => {
+    S.notes.splice(S.notes.indexOf(n), 1); S.savedNotes = false; rerender();
+    toast('Note deleted', () => { S.notes.push(n); rerender(); });
+  }));
+  li.append(jump, actions);
+  return li;
+}
+function rerender(){ renderLive(); if (!$('#view-review').hidden) renderNotesList(); }
+
+function markActive(){
+  if (!S.videoUrl) return;
+  const t = player.currentTime + 0.25;
+  let active = null;
+  for (const n of sorted()) { if (n.t <= t) active = n; else break; }
+  document.querySelectorAll('#review-notes .note').forEach(li => {
+    const on = active && String(active.id) === li.dataset.id;
+    if (on && !li.classList.contains('active') && !player.paused) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    li.classList.toggle('active', !!on);
+  });
+}
+player.addEventListener('timeupdate', () => {
+  markActive();
+  if (S.previewEnd != null && player.currentTime >= S.previewEnd) { player.pause(); S.previewEnd = null; }
+});
+player.addEventListener('seeked', markActive);
+player.addEventListener('play', () => $('#btn-play').firstChild.textContent = 'Pause ');
+player.addEventListener('pause', () => $('#btn-play').firstChild.textContent = 'Play ');
+player.addEventListener('ratechange', () => { $('#speed').value = String(player.playbackRate); });
+$('#btn-back').onclick = () => seekBy(-SET.skip);
+$('#btn-fwd').onclick = () => seekBy(SET.skip);
+$('#btn-play').onclick = () => player.paused ? player.play().catch(() => {}) : player.pause();
+$('#speed').onchange = () => setSpeed(Number($('#speed').value));
+$('#search').addEventListener('input', () => { renderNotesList(); renderClips(); });
+$('#search').addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#search').value) { $('#search').value = ''; renderNotesList(); renderClips(); } else $('#search').blur(); } });
+
+/* ---------- clips ---------- */
+const draft = { start: null, end: null };
+function duration(){ return isFinite(player.duration) ? player.duration : Infinity; }
+function paintDraft(){
+  $('#clip-start').value = draft.start == null ? '' : fmtTenth(draft.start);
+  $('#clip-end').value = draft.end == null ? '' : fmtTenth(draft.end);
+  const ok = draft.start != null && draft.end != null && draft.end > draft.start;
+  $('#clip-len').textContent = ok ? `${(draft.end - draft.start).toFixed(1)} sec` : '';
+}
+function setClipStart(t){
+  draft.start = Math.max(0, Math.round(t*10)/10);
+  if (draft.end == null || draft.end <= draft.start) draft.end = Math.min(duration(), draft.start + SET.len);
+  paintDraft(); toast(`Clip starts at ${fmtTenth(draft.start)}`);
+}
+function setClipEnd(t){
+  draft.end = Math.min(duration(), Math.round(t*10)/10);
+  if (draft.start == null || draft.start >= draft.end) draft.start = Math.max(0, draft.end - SET.len);
+  paintDraft(); toast(`Clip ends at ${fmtTenth(draft.end)}`);
+}
+$('#btn-set-start').onclick = () => setClipStart(player.currentTime);
+$('#btn-set-end').onclick = () => setClipEnd(player.currentTime);
+$('#clip-start').addEventListener('change', () => { const t = parseTime($('#clip-start').value); draft.start = t == null ? null : Math.max(0, t); paintDraft(); });
+$('#clip-end').addEventListener('change', () => { const t = parseTime($('#clip-end').value); draft.end = t == null ? null : Math.min(duration(), t); paintDraft(); });
+[ '#clip-start', '#clip-end', '#clip-caption' ].forEach(id => $(id).addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); $(id).dispatchEvent(new Event('change')); addClipFromEditor(); }
+  if (e.key === 'Escape') $(id).blur();
+}));
+
+function clipFromNote(n){
+  draft.start = Math.max(0, Math.round((n.t - SET.lead)*10)/10);
+  draft.end = Math.min(duration(), Math.round((n.t - SET.lead + SET.len)*10)/10);
+  $('#clip-caption').value = n.text;
+  cancelEdit(false);
+  paintDraft();
+  player.currentTime = draft.start;
+  $('#clipper').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  toast('Clip ready to adjust. Press Add clip when it looks right.');
+}
+function cancelEdit(repaint = true){
+  S.editingClip = null;
+  $('#btn-clip-add').firstChild.textContent = 'Add clip ';
+  $('#btn-clip-cancel').hidden = true;
+  if (repaint) { draft.start = draft.end = null; $('#clip-caption').value = ''; paintDraft(); }
+}
+$('#btn-clip-cancel').onclick = () => cancelEdit();
+function addClipFromEditor(){
+  if (draft.start == null || draft.end == null || draft.end - draft.start < 0.5) {
+    toast('Set a start and an end first.'); return;
+  }
+  const data = { start: draft.start, end: draft.end, caption: $('#clip-caption').value.trim(), showCaption: $('#clip-showcap').checked };
+  if (S.editingClip) {
+    Object.assign(S.editingClip, data, { blob: null });
+    toast('Clip updated');
+  } else {
+    S.clips.push({ id: nextId++, ...data, blob: null });
+    toast('Clip added');
+  }
+  S.reel = null; S.savedNotes = false;
+  cancelEdit();
+  renderClips();
+}
+$('#btn-clip-add').onclick = addClipFromEditor;
+$('#btn-clip-preview').onclick = () => {
+  if (draft.start == null || draft.end == null) { toast('Set a start and an end first.'); return; }
+  playRange(draft.start, draft.end);
+};
+function playRange(a, b){ player.currentTime = a; S.previewEnd = b; player.play().catch(() => {}); }
+
+function clipName(c){ const i = S.clips.indexOf(c) + 1; return `clip-${String(i).padStart(2,'0')}-${slug(c.caption)}`; }
+function renderClips(){
+  const q = $('#search').value.trim().toLowerCase();
+  const shown = q ? S.clips.filter(c => c.caption.toLowerCase().includes(q)) : S.clips;
+  const list = $('#clips'); list.textContent = '';
+  // forget selections for clips that no longer exist
+  [...S.selClips].forEach(id => { if (!S.clips.some(c => c.id === id)) S.selClips.delete(id); });
+
+  shown.forEach(c => {
+    const i = S.clips.indexOf(c);
+    const li = document.createElement('li'); li.className = 'clip' + (S.selClips.has(c.id) ? ' selected' : '');
+    const chk = document.createElement('input'); chk.type = 'checkbox'; chk.className = 'c-check';
+    chk.checked = S.selClips.has(c.id); chk.setAttribute('aria-label', `Select clip ${i + 1}`);
+    chk.onchange = () => { chk.checked ? S.selClips.add(c.id) : S.selClips.delete(c.id); renderClips(); };
+    const num = document.createElement('span'); num.className = 'clip-num'; num.textContent = String(i + 1).padStart(2, '0');
+    const body = document.createElement('div'); body.className = 'clip-body';
+    const cap = document.createElement('span'); cap.className = 'clip-cap'; highlight(cap, c.caption || 'Untitled clip', c.caption ? $('#search').value.trim() : '');
+    const meta = document.createElement('span'); meta.className = 'clip-meta';
+    meta.textContent = `${fmtTenth(c.start)} → ${fmtTenth(c.end)} · ${(c.end - c.start).toFixed(0)}s${c.showCaption && c.caption ? '' : ' · no caption'}`;
+    if (c.blob) { const d = document.createElement('span'); d.className = 'done'; d.textContent = ` · ready (${(c.blob.size/1048576).toFixed(1)} MB)`; meta.append(d); }
+    body.append(cap, meta);
+    const btns = document.createElement('div'); btns.className = 'clip-btns';
+    const mk = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm ' + cls; b.textContent = label; b.onclick = fn; btns.append(b); return b; };
+
+    if (S.exporting && S.exporting.target === c) {
+      const p = document.createElement('div'); p.className = 'progress'; p.innerHTML = '<i></i>'; body.append(p);
+      S.exporting.bar = p.firstChild;
+      meta.textContent = 'Making video… keep this tab open';
+      mk('Cancel', () => S.exporting.ctrl.abort());
+    } else {
+      mk('Play', () => playRange(c.start, c.end));
+      mk('Edit', () => {
+        S.editingClip = c; draft.start = c.start; draft.end = c.end;
+        $('#clip-caption').value = c.caption; $('#clip-showcap').checked = c.showCaption;
+        $('#btn-clip-add').firstChild.textContent = 'Update clip ';
+        $('#btn-clip-cancel').hidden = false;
+        paintDraft(); player.currentTime = c.start;
+        $('#clipper').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+      if (c.blob) {
+        mk('Save', () => download(c.blob, clipFile(c)));
+        if (canShareFiles) mk('Share', () => shareBlobs([c.blob], [clipFile(c)]));
+      } else {
+        mk('Make video', () => makeClip(c)).disabled = !!S.exporting;
+      }
+      mk('Delete', () => {
+        S.clips.splice(S.clips.indexOf(c), 1); S.selClips.delete(c.id); S.reel = null; S.savedNotes = false; renderClips();
+        toast('Clip deleted', () => { S.clips.splice(Math.min(i, S.clips.length), 0, c); renderClips(); });
+      });
+    }
+    li.append(chk, num, body, btns); list.append(li);
+  });
+  if (q && S.clips.length && !shown.length) {
+    const li = document.createElement('li'); li.className = 'empty'; li.textContent = `No clips match “${$('#search').value.trim()}”.`; list.append(li);
+  }
+
+  // selection bar
+  const has = S.clips.length > 0;
+  $('#clip-selbar').hidden = !has;
+  $('#reel-row').hidden = !has;
+  $('#share-help').hidden = !has;
+  const allShownSel = shown.length > 0 && shown.every(c => S.selClips.has(c.id));
+  $('#clip-selall').checked = allShownSel;
+  $('#clip-selall').indeterminate = !allShownSel && shown.some(c => S.selClips.has(c.id));
+  $('#clip-selall-label').textContent = q ? `Select all ${shown.length} matching` : `Select all ${shown.length}`;
+  $('#clip-filter-note').textContent = q ? `Showing clips whose caption matches “${$('#search').value.trim()}”` : '';
+
+  const sel = S.clips.filter(c => S.selClips.has(c.id)).sort((a, b) => a.start - b.start);
+  const missing = sel.filter(c => !c.blob);
+  const busy = !!S.exporting;
+  const total = sel.reduce((a, c) => a + c.end - c.start, 0);
+  $('#reel-info').textContent = sel.length ? `${sel.length} selected · ${fmt(total)}` : 'Tick the clips you want to send';
+
+  const shareBtn = $('#btn-share-sel'), saveBtn = $('#btn-save-sel'), reelBtn = $('#btn-reel');
+  if (missing.length) {
+    shareBtn.hidden = false;
+    shareBtn.textContent = `Make ${missing.length} ${missing.length === 1 ? 'video' : 'videos'}`;
+    shareBtn.disabled = busy;
+    shareBtn.onclick = makeSelected;
+    saveBtn.hidden = true;
+  } else {
+    shareBtn.hidden = !canShareFiles;
+    shareBtn.textContent = sel.length ? `Share ${sel.length} ${sel.length === 1 ? 'clip' : 'clips'}` : 'Share';
+    shareBtn.disabled = !sel.length || busy;
+    shareBtn.onclick = () => shareBlobs(sel.map(c => c.blob), sel.map(clipFile));
+    saveBtn.hidden = false;
+    saveBtn.textContent = sel.length ? `Save ${sel.length} ${sel.length === 1 ? 'clip' : 'clips'}` : 'Save';
+    saveBtn.disabled = !sel.length || busy;
+    saveBtn.onclick = () => sel.forEach((c, k) => setTimeout(() => download(c.blob, clipFile(c)), k * 500));
+  }
+
+  const reelKey = sel.map(c => c.id + ':' + c.start + ':' + c.end + ':' + c.caption).join('|');
+  if (S.reel && S.reelKey !== reelKey) S.reel = null;
+  const out = $('#reel-out'); out.textContent = '';
+  if (S.exporting && S.exporting.target === 'reel') {
+    reelBtn.textContent = 'Cancel'; reelBtn.disabled = false; reelBtn.onclick = () => S.exporting.ctrl.abort();
+    const p = document.createElement('div'); p.className = 'progress'; p.style.width = '140px'; p.innerHTML = '<i></i>'; out.append(p);
+    S.exporting.bar = p.firstChild;
+  } else {
+    reelBtn.textContent = sel.length > 1 ? `Make one video from ${sel.length}` : 'Make one video';
+    reelBtn.disabled = busy || sel.length < 2;
+    reelBtn.title = sel.length < 2 ? 'Select two or more clips to join them into one video' : '';
+    reelBtn.onclick = () => makeReel(sel, reelKey);
+    if (S.reel) {
+      const name = `highlights-${stamp()}.${extFor(S.reel.type)}`;
+      const sv = document.createElement('button'); sv.type = 'button'; sv.className = 'btn sm primary';
+      sv.textContent = `Save reel (${(S.reel.size/1048576).toFixed(1)} MB)`; sv.onclick = () => download(S.reel, name); out.append(sv);
+      if (canShareFiles) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'btn sm'; sh.textContent = 'Share reel'; sh.onclick = () => shareBlobs([S.reel], [name]); out.append(sh); }
+    }
+  }
+  $('#share-help').textContent = canShareFiles
+    ? 'Share opens your computer’s share menu, where you can pick WhatsApp, Mail or Messages if they’re set up. Or save the clips and attach them yourself.'
+    : 'This browser can’t hand files to other apps. Save the clips, then attach them in WhatsApp, a text, or an email.';
+}
+$('#clip-selall').onchange = () => {
+  const q = $('#search').value.trim().toLowerCase();
+  const shown = q ? S.clips.filter(c => c.caption.toLowerCase().includes(q)) : S.clips;
+  shown.forEach(c => $('#clip-selall').checked ? S.selClips.add(c.id) : S.selClips.delete(c.id));
+  renderClips();
+};
+function clipFile(c){ return `${clipName(c)}.${extFor(c.blob ? c.blob.type : 'video/mp4')}`; }
+async function shareBlobs(blobs, names){
+  const files = blobs.map((b, i) => new File([b], names[i], { type: b.type }));
+  if (!navigator.canShare || !navigator.canShare({ files })) {
+    toast('These files can’t be shared from here. Save them and attach them instead.'); return;
+  }
+  try { await navigator.share({ files, title: files.length === 1 ? names[0] : `${files.length} clips` }); }
+  catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Save the clips and send them instead.'); }
+}
+
+function drawCaption(ctx, W, H, text){
+  const size = Math.max(16, Math.round(H * 0.045)), pad = Math.round(size * 0.6), maxW = W - pad * 4;
+  ctx.font = `600 ${size}px "IBM Plex Sans", system-ui, sans-serif`;
+  const words = text.split(/\s+/), lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line);
+  if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].replace(/\s*\S*$/, '') + '…'; }
+  const lh = Math.round(size * 1.3), boxH = lines.length * lh + pad * 1.6;
+  ctx.fillStyle = 'rgba(8,12,18,0.72)';
+  ctx.fillRect(0, H - boxH, W, boxH);
+  ctx.fillStyle = '#d4352c';
+  ctx.fillRect(0, H - boxH, Math.max(6, Math.round(size * 0.25)), boxH);
+  ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top';
+  lines.forEach((l, i) => ctx.fillText(l, pad * 2, H - boxH + pad * 0.8 + i * lh));
+}
+
+// Plays the chosen parts of the video off-screen and records them, with the caption drawn on top.
+async function recordSegments(segs, onProgress, signal){
+  const ac = new AudioContext();
+  const v = document.createElement('video');
+  v.src = S.videoUrl; v.playsInline = true; v.preload = 'auto';
+  try {
+    await fixDuration(v);
+    const vw = v.videoWidth || 1280, vh = v.videoHeight || 720;
+    const W = Math.min(1280, vw) & ~1, H = Math.round(W * vh / vw / 2) * 2;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const src = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination();
+    src.connect(dest);
+    await ac.resume();
+    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const mime = pickMime();
+    let rec;
+    try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3_000_000 }); }
+    catch (_) { rec = new MediaRecorder(stream, { videoBitsPerSecond: 3_000_000 }); }
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(r => rec.onstop = r);
+    let cur = null, raf = 0;
+    const draw = () => {
+      ctx.drawImage(v, 0, 0, W, H);
+      if (cur && cur.showCaption && cur.caption) drawCaption(ctx, W, H, cur.caption);
+      raf = requestAnimationFrame(draw);
+    };
+    const total = segs.reduce((a, s) => a + (s.end - s.start), 0) || 1;
+    let done = 0;
+    for (let i = 0; i < segs.length && !signal.aborted; i++) {
+      const seg = segs[i]; cur = seg;
+      await new Promise(r => { v.addEventListener('seeked', r, { once: true }); v.currentTime = seg.start; });
+      cancelAnimationFrame(raf); draw();
+      if (i === 0) rec.start(500); else rec.resume();
+      await v.play();
+      await new Promise(r => {
+        const tick = () => {
+          if (signal.aborted || v.ended || v.currentTime >= seg.end) return r();
+          onProgress((done + v.currentTime - seg.start) / total);
+          setTimeout(tick, 40);
+        };
+        tick();
+      });
+      v.pause(); rec.pause();
+      done += seg.end - seg.start;
+    }
+    rec.stop(); await stopped; cancelAnimationFrame(raf);
+    if (signal.aborted) throw new DOMException('cancelled', 'AbortError');
+    return new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
+  } finally {
+    v.pause(); v.removeAttribute('src'); v.load(); ac.close();
+  }
+}
+async function runExport(target, segs){
+  const ctrl = new AbortController();
+  S.exporting = { target, ctrl, bar: null };
+  renderClips();
+  try {
+    const blob = await recordSegments(segs, p => { if (S.exporting.bar) S.exporting.bar.style.width = (Math.min(1, p) * 100).toFixed(1) + '%'; }, ctrl.signal);
+    return blob;
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('Could not make the video. Try Chrome or Edge.');
+    return null;
+  } finally {
+    S.exporting = null;
+  }
+}
+async function makeClip(c){
+  if (S.exporting) return;
+  const blob = await runExport(c, [c]);
+  if (blob) { c.blob = blob; toast('Clip ready. Save it or share it.'); }
+  renderClips();
+}
+async function makeSelected(){
+  if (S.exporting) return;
+  const todo = S.clips.filter(c => S.selClips.has(c.id) && !c.blob).sort((a, b) => a.start - b.start);
+  let made = 0;
+  for (const c of todo) {
+    const blob = await runExport(c, [c]);
+    if (!blob) break;
+    c.blob = blob; made++; renderClips();
+  }
+  renderClips();
+  if (made === todo.length) toast(`${made} ${made === 1 ? 'video' : 'videos'} ready. Press Share or Save.`);
+}
+async function makeReel(sel, key){
+  if (S.exporting || sel.length < 2) return;
+  const blob = await runExport('reel', sel);
+  if (blob) { S.reel = blob; S.reelKey = key; toast('Highlight video ready.'); }
+  renderClips();
+}
+
+/* ---------- save / load ---------- */
+$('#btn-save-video').onclick = () => {
+  if (!S.videoBlob) return;
+  download(S.videoBlob, S.videoName); S.savedVideo = true;
+};
+$('#btn-save-notes').onclick = () => {
+  const base = S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`;
+  const data = { app: 'screen-notes', version: 2, video: S.videoName || null, savedAt: new Date().toISOString(),
+                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text })),
+                 clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, showCaption: c.showCaption })) };
+  download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${base}-notes.json`);
+  S.savedNotes = true;
+};
+$('#btn-copy-notes').onclick = async () => {
+  try { await navigator.clipboard.writeText(notesAsText()); toast('Notes copied'); }
+  catch (_) { toast('Copy was blocked by the browser.'); }
+};
+$('#btn-shift').onclick = () => {
+  const d = parseFloat($('#shift-secs').value);
+  if (!d || !S.notes.length) return;
+  S.notes.forEach(n => n.t = Math.max(0, Math.round((n.t + d)*10)/10));
+  S.savedNotes = false; renderNotesList();
+  toast(`Moved every note ${d > 0 ? 'later' : 'earlier'} by ${Math.abs(d)} sec`, () => {
+    S.notes.forEach(n => n.t = Math.max(0, n.t - d)); renderNotesList();
+  });
+};
+
+function loadVideoFile(f){ S.videoBlob = null; S.savedVideo = true; setVideo(f, f.name); renderReview(); player.focus(); }
+async function loadNotesFile(f){
+  const text = await f.text();
+  let notes = [], clips = [];
+  try {
+    const j = JSON.parse(text);
+    const arr = Array.isArray(j) ? j : (j.notes || []);
+    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text }));
+    clips = (j.clips || []).filter(c => c && isFinite(c.start) && isFinite(c.end))
+      .map(c => ({ start: +c.start, end: +c.end, caption: String(c.caption || ''), showCaption: c.showCaption !== false }));
+  } catch (_) {
+    text.split(/\r?\n/).forEach(line => {
+      const m = line.match(/^\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–:]?\s*(.+)$/);
+      if (m) notes.push({ t: parseTime(m[1]), text: m[2].trim() });
+    });
+  }
+  if (!notes.length && !clips.length) { toast('No notes found in that file.'); return; }
+  S.notes = notes.map(n => ({ id: nextId++, ...n }));
+  S.clips = clips.map(c => ({ id: nextId++, ...c, blob: null }));
+  S.selNotes.clear(); S.selClips.clear();
+  S.reel = null; S.savedNotes = true;
+  renderReview();
+  toast(`Loaded ${notes.length} notes${clips.length ? ` and ${clips.length} clips` : ''}`);
+}
+function handleFiles(files){
+  [...files].forEach(f => {
+    if (f.type.startsWith('video/') || /\.(webm|mp4|mov|m4v|mkv)$/i.test(f.name)) loadVideoFile(f);
+    else if (/\.(json|txt)$/i.test(f.name) || f.type === 'application/json' || f.type === 'text/plain') loadNotesFile(f);
+  });
+}
+['#file-video', '#file-video-2', '#file-notes'].forEach(id => $(id).addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; }));
+const loader = $('#loader');
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (!$('#view-review').hidden) { e.preventDefault(); loader.classList.add('over'); } }));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, () => loader.classList.remove('over')));
+document.addEventListener('drop', e => { if (!$('#view-review').hidden) { e.preventDefault(); handleFiles(e.dataTransfer.files); } });
+
+/* ---------- clock + safety ---------- */
+setInterval(() => {
+  const t = fmt(elapsed());
+  $('#live-clock').textContent = t;
+  const fc = (S.pip ? S.pip.document : document).getElementById('float-clock');
+  if (fc) fc.textContent = t;
+  liveComposer.refresh();
+  if (!$('#view-review').hidden) reviewComposer.refresh();
+}, 250);
+
+window.addEventListener('beforeunload', e => {
+  if (S.mode !== 'idle' || !S.savedVideo || (!S.savedNotes && (S.notes.length || S.clips.length)) || S.exporting) { e.preventDefault(); e.returnValue = ''; }
+});
+
+if (location.protocol === 'file:') {
+  $('#file-warn').hidden = false;
+  $('#voice-tip').textContent += ' Keep Screen Notes in its own window (drag its tab out) so voice keeps listening while you work in the film.';
+}
+paintKeys();
+toggleTheater(loadPref('screen-notes-theater', false));
+renderLive();
+show('setup');
+</script>
+</body>
+</html>
