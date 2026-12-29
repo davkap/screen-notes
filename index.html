@@ -227,6 +227,18 @@ body.pip .float-head{display:flex}
 .voicebar i{display:block;width:70px;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.voicebar i b{display:block;height:100%;width:0;background:var(--ok)}
 .voicebar.quiet{color:var(--rec);font-weight:600}
 .voice{padding:14px 16px;display:grid;gap:10px}.voice audio{width:100%;height:40px}.voice .progress{width:100%}
+.ready{padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.words{border:0;padding:0;background:none;max-width:min(560px,calc(100vw - 24px));width:100%;color:var(--ink)}.words::backdrop{background:rgba(0,0,0,.45)}
+.words>div{padding:20px;display:grid;gap:14px;max-height:85vh;overflow:auto}.words h3{margin:0;font-size:18px}.words h4{margin:0 0 6px;font-size:15px}
+.words form{display:flex;gap:8px;flex-wrap:wrap}.words input{flex:1 1 130px;min-width:0;font:16px var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:6px;padding:2px 2px 2px 10px;font-size:14px;overflow-wrap:anywhere}
+.chips button{border:0;background:none;color:var(--muted);width:30px;height:30px;font-size:17px;cursor:pointer}
+#present{position:fixed;inset:0;z-index:60;background:#0b0e12;color:#fff;display:grid;grid-template-rows:minmax(0,1fr) auto auto}
+#present video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+#p-text{padding:18px clamp(16px,4vw,56px) 6px;display:grid;gap:4px;max-height:34vh;overflow:auto}
+#p-note{font-size:clamp(24px,3.6vw,46px);font-weight:600;line-height:1.2;overflow-wrap:anywhere}#p-meta{font-size:clamp(15px,1.5vw,20px);color:#b9c4d4}
+#p-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px clamp(16px,4vw,56px) calc(14px + env(safe-area-inset-bottom,0px))}
+#p-ctl .btn{background:#1d2530;color:#fff;border-color:#3a4656}#p-ctl .btn.primary{background:#7aa2ff;color:#0d1420}#p-ctl label{display:flex;gap:6px;align-items:center;font-size:14px;color:#b9c4d4}
 /* Film room: categories, playlist order, notes from a voice memo */
 .cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
 .catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -352,13 +364,14 @@ body.pip .float-head{display:flex}
     <div class="stage">
       <div class="loader" id="loader">
         <strong>Load a recording</strong>
-        <p>Choose your video and your voice file together, or drop them here. Your voice becomes notes beside the video.</p>
+        <p>Choose your video with its voice file or notes file, or drop them here together. A voice file becomes notes beside the video.</p>
         <div class="toolbar" style="justify-content:center">
-          <label class="btn primary file-label">Choose video and voice file<input type="file" id="file-video" accept="video/*,audio/*,.weba,.m4a,.mp3,.wav" multiple></label>
+          <label class="btn primary file-label">Choose video, voice and notes files<input type="file" id="file-video" accept="video/*,audio/*,.weba,.m4a,.mp3,.wav,.json" multiple></label>
           <label class="btn file-label">Choose notes file<input type="file" id="file-notes" accept=".json,.txt,application/json,text/plain"></label>
         </div>
       </div>
       <video id="player" class="player" controls playsinline hidden></video>
+      <div class="panel ready" id="ready" hidden><span id="ready-text"></span><button class="btn primary" id="btn-present" type="button">Present</button></div>
       <div class="panel voice" id="voice">
         <h2>Voice notes</h2>
         <p id="voice-msg" role="status"></p>
@@ -370,6 +383,7 @@ body.pip .float-head{display:flex}
           <button class="btn" id="btn-voice-save" type="button" hidden>Save voice file</button>
           <label class="btn file-label">Choose voice file<input type="file" id="file-voice" accept="audio/*,video/webm,.weba,.m4a,.mp3,.wav"></label>
           <button class="btn" id="btn-voice-video" type="button" hidden>Use the voice in this video</button>
+          <button class="btn" id="btn-words" type="button">My words</button>
           <label class="size-ctl" for="voice-model">Accuracy <select id="voice-model"><option value="base">Standard</option><option value="small">Higher, slower</option></select></label>
         </div>
       </div>
@@ -475,6 +489,20 @@ body.pip .float-head{display:flex}
   </section>
 </div>
 
+<dialog id="words-dialog" class="words" aria-labelledby="words-title"><div class="panel">
+  <div class="dlg-head"><h3 id="words-title">My words</h3><button class="btn sm" id="words-close" type="button">Done</button></div>
+  <p class="muted" style="font-size:14px">When you fix a word in a voice note, it’s remembered here and used the next time your voice becomes notes. Words you keep in three or more clips are added too.</p>
+  <div><h4>Words to listen for</h4><div class="chips" id="w-list"></div></div>
+  <form id="w-form"><input id="w-new" maxlength="40" placeholder="Add a word or name" aria-label="Word to listen for"><button class="btn">Add</button></form>
+  <div><h4>Corrections</h4><div class="chips" id="f-list"></div></div>
+  <form id="f-form"><input id="f-from" maxlength="60" placeholder="It writes" aria-label="What it writes"><input id="f-to" maxlength="60" placeholder="I said" aria-label="What you said"><button class="btn">Add</button></form>
+</div></dialog>
+<div id="present" role="dialog" aria-label="Presentation" hidden>
+  <video id="pv" playsinline></video>
+  <div id="p-text" aria-live="polite"><div id="p-note"></div><div id="p-meta"></div></div>
+  <div id="p-ctl"><button class="btn" id="p-prev" type="button">Previous</button><button class="btn primary" id="p-play" type="button">Pause</button><button class="btn" id="p-next" type="button">Next</button><button class="btn" id="p-again" type="button">Replay</button>
+  <label><input type="checkbox" id="p-hold"> Pause after each clip</label><span class="spacer" style="flex:1"></span><button class="btn" id="p-exit" type="button">Exit</button></div>
+</div>
 <dialog id="keys-dialog" aria-labelledby="keys-title">
   <div class="dlg">
     <div class="dlg-head"><h3 id="keys-title">Shortcuts &amp; settings</h3><button class="btn sm" id="keys-close" type="button">Done</button></div>
@@ -795,7 +823,7 @@ function runAction(id){
   return false;
 }
 window.addEventListener('keydown', e => {
-  if ($('#keys-dialog').open) return;
+  if ($('#keys-dialog').open || $('#words-dialog').open || P.on) return;
   const t = e.target;
   const typing = t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]');
   const c = comboOf(e); if (!c) return;
@@ -1141,21 +1169,154 @@ function finishRecording(){
   show('review');
 }
 
+/* ---------- learning your words ---------- */
+let LEARN = loadPref('screen-notes-words', {}) || {};
+const strs = (a, n) => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, n));
+const okFix = f => f && typeof f.from === 'string' && typeof f.to === 'string' && plain(f.from).length > 0 && f.to.trim();
+LEARN = { words: strs(LEARN.words, 40), fixes: (Array.isArray(LEARN.fixes) ? LEARN.fixes : []).filter(okFix), no: strs(LEARN.no, 40), seen: LEARN.seen && typeof LEARN.seen === 'object' ? LEARN.seen : {}, maybe: LEARN.maybe && typeof LEARN.maybe === 'object' ? LEARN.maybe : {} };
+const COMMON = new Set("a about after again all also an and any are as at away back be because been before being but by call can come could did do does down each every for from get gets getting go goes going got had has have he her here him his how i if in into is it its just know let like look lot make me more most my need needs no not now of off on one or our out over own part play put right really see she should so some still take than that the their them then there these they this those time to too two under up us very was way we well went were what when where which who why will with would yes you your yeah okay left side great nice late slow early first second third".split(' '));
+const TERMS = new Set('good bad offence defence transition offense defense screen zone slob blob press rebound'.split(' '));
+function plain(t){ return String(t).toLowerCase().replace(/[’']/g, "'").match(/[a-z0-9'-]+/g) || []; }
+function saveLearn(){ savePref('screen-notes-words', LEARN); if ($('#words-dialog').open) paintWords(); }
+function addWord(w, byHand){
+  w = w.trim().slice(0, 40); const k = w.toLowerCase();
+  if (!w || LEARN.words.some(x => x.toLowerCase() === k) || (!byHand && LEARN.no.includes(k))) return;
+  LEARN.words.push(w); LEARN.no = LEARN.no.filter(x => x !== k);
+}
+function addFix(from, to){ const k = plain(from).join(' '); if (!k || k === plain(to).join(' ')) return false; LEARN.fixes = LEARN.fixes.filter(f => f.from !== k); LEARN.fixes.push({ from: k, to: to.trim().slice(0, 60) }); return true; }
+function useFixes(t){
+  [...LEARN.fixes].sort((a, b) => b.from.length - a.from.length).forEach(f => {
+    const re = new RegExp("(^|[^a-z0-9'])" + plain(f.from).map(x => x.replace(/[-']/g, '\\$&')).join("[\\s,.-]+") + "(?![a-z0-9'])", 'gi');
+    t = t.replace(re, (m, a) => { const hit = m.slice(a.length); return a + (/^[A-Z]/.test(hit) ? f.to[0].toUpperCase() + f.to.slice(1) : f.to); });
+  });
+  return t;
+}
+// Whisper reads this as text that came just before, newest words last because it weighs those most.
+function wordPrompt(){
+  const w = [...OWN, ...LEARN.words].slice(-45);
+  return `Basketball film notes. Good offence, ball screen. Bad defence, late close out. Good transition, zone, press, rebound, slob, blob.${w.length ? ' ' + w.join(', ') + '.' : ''}`;
+}
+function distance(a, b){
+  let r = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(q[j-1] + 1, r[j] + 1, r[j-1] + (a[i-1] === b[j-1] ? 0 : 1)); r = q; }
+  return r[b.length];
+}
+function swaps(a, b){ // the runs of words that changed between two versions
+  const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i+1][j+1] + 1 : Math.max(L[i+1][j], L[i][j+1]);
+  const out = []; let i = 0, j = 0, x = 0, y = 0;
+  const flush = () => { if (i > x && j > y) out.push([x, i, y, j]); };
+  while (i < n && j < m) { if (a[i] === b[j]) { flush(); i++; j++; x = i; y = j; } else if (L[i+1][j] >= L[i][j+1]) i++; else j++; }
+  i = n; j = m; flush(); return out;
+}
+function learnFrom(before, after, skip){
+  const a = plain(before), b = plain(after), as = String(after).replace(/[’']/g, "'").match(/[a-z0-9'-]+/gi) || [], was = JSON.stringify(LEARN), got = [];
+  swaps(a, b).forEach(([x, i, y, j]) => {
+    if (i - x > 4 || j - y > 4 || a.slice(x, i).every(w => TERMS.has(w)) || /\d/.test(a.slice(x, i).join('') + b.slice(y, j).join(''))) return;
+    // a lone everyday word is only safe to replace together with its neighbour
+    if (i - x === 1 && COMMON.has(a[x])) { if (i < a.length && a[i] === b[j]) { i++; j++; } else if (x > 0 && y > 0 && a[x-1] === b[y-1]) { x--; y--; } else return; }
+    const from = a.slice(x, i).join(' '), to = as.slice(y, j).map((w, k) => y + k === 0 && !/^[A-Z][A-Z]/.test(w) ? w.toLowerCase() : w).join(' ');
+    // sounds alike: learn it now. Otherwise it may be a rewrite, so wait for the second time.
+    if (1 - distance(from, to) / Math.max(from.length, to.length) < .4) { const k = from + '>' + to.toLowerCase(); LEARN.maybe[k] = (LEARN.maybe[k] || 0) + 1; if (LEARN.maybe[k] < 2) return; delete LEARN.maybe[k]; }
+    if (!addFix(from, to)) return;
+    got.push([from, to]);
+    to.split(' ').forEach(w => { if (w.length > 2 && !COMMON.has(w.toLowerCase()) && !TERMS.has(w.toLowerCase())) addWord(w); });
+  });
+  saveLearn();
+  if (!got.length) return;
+  const old = S.notes.filter(n => n.voice && !n.edited && n !== skip).map(n => [n, n.text]).filter(([n]) => { const t = useFixes(n.text); if (t === n.text) return false; n.text = t; return true; });
+  toast(`Learned: “${got[0][0]}” is “${got[0][1]}”${got.length > 1 ? ` and ${got.length - 1} more` : ''}.${old.length ? ` Fixed ${old.length} other ${old.length === 1 ? 'note' : 'notes'} too.` : ''}`, () => { LEARN = JSON.parse(was); saveLearn(); old.forEach(([n, t]) => n.text = t); rerender(); });
+}
+function countWords(text){ // words you keep using in clips become words to listen for
+  new Set(plain(text)).forEach(w => { if (w.length < 3 || /\d/.test(w) || COMMON.has(w) || TERMS.has(w)) return; LEARN.seen[w] = (LEARN.seen[w] || 0) + 1; if (LEARN.seen[w] === 3) addWord(w); });
+}
+function paintWords(){
+  const fill = (sel, list, label, drop, none) => { const box = $(sel); box.textContent = ''; if (!list.length) { box.textContent = none; return; }
+    list.forEach(x => { const c = document.createElement('span'), b = document.createElement('button'); c.append(label(x)); b.type = 'button'; b.textContent = '×'; b.setAttribute('aria-label', `Remove ${label(x)}`); b.onclick = () => { drop(x); saveLearn(); }; c.append(b); box.append(c); }); };
+  fill('#w-list', LEARN.words, x => x, x => { LEARN.words = LEARN.words.filter(w => w !== x); LEARN.no.push(x.toLowerCase()); }, 'None yet.');
+  fill('#f-list', LEARN.fixes, f => `${f.from} → ${f.to}`, f => { LEARN.fixes = LEARN.fixes.filter(x => x !== f); }, 'None yet.');
+}
+$('#btn-words').onclick = () => { $('#words-dialog').showModal(); paintWords(); };
+$('#words-close').onclick = () => $('#words-dialog').close();
+$('#w-form').onsubmit = e => { e.preventDefault(); addWord($('#w-new').value, true); $('#w-new').value = ''; saveLearn(); };
+$('#f-form').onsubmit = e => { e.preventDefault(); if ($('#f-to').value.trim() && addFix($('#f-from').value, $('#f-to').value)) { $('#f-from').value = $('#f-to').value = ''; saveLearn(); } };
+
+/* ---------- present ---------- */
+const P = { list: [], i: 0, on: false, done: false }, pv = $('#pv');
+function presentList(){ const l = S.clips.filter(inCat), t = l.filter(c => S.selClips.has(c.id)); return t.length ? t : l; }
+function paintReady(){ const n = presentList().length; $('#ready').hidden = !n || !S.videoUrl; $('#ready-text').textContent = `${n} ${n === 1 ? 'clip' : 'clips'} ready to present, with the note below each one.`; }
+function pGo(i){
+  if (i < 0 || i >= P.list.length) return;
+  P.i = i; P.done = false; const c = P.list[i];
+  $('#p-note').textContent = c.caption || 'No note'; $('#p-meta').textContent = `Clip ${i + 1} of ${P.list.length} · ${[c.main, ...c.tags].join(', ')}`;
+  $('#p-prev').disabled = !i; $('#p-next').disabled = i === P.list.length - 1;
+  pv.currentTime = c.start; pv.play().catch(() => pv.addEventListener('seeked', () => pv.play().catch(() => {}), { once: true }));
+}
+function present(){
+  P.list = presentList(); if (!P.list.length || !S.videoUrl) return;
+  stopQueue(); player.pause(); P.on = true; $('#present').hidden = false; $('#p-hold').checked = !!loadPref('screen-notes-hold', false);
+  if (document.documentElement.requestFullscreen) $('#present').requestFullscreen().catch(() => {});
+  pv.src = S.videoUrl; pv.addEventListener('loadedmetadata', () => pGo(0), { once: true }); $('#p-play').focus();
+}
+function pExit(){ P.on = false; pv.pause(); pv.removeAttribute('src'); pv.load(); $('#present').hidden = true; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); $('#btn-present').focus(); }
+function pPlay(){ if (P.done) { P.i < P.list.length - 1 ? pGo(P.i + 1) : pGo(0); } else pv.paused ? pv.play().catch(() => {}) : pv.pause(); }
+setInterval(() => {
+  if (!P.on) return;
+  const c = P.list[P.i];
+  if (!P.done && !pv.seeking && !pv.paused && pv.currentTime >= c.end || pv.ended && !P.done) {
+    if (!$('#p-hold').checked && P.i < P.list.length - 1) pGo(P.i + 1); else { pv.pause(); P.done = true; }
+  }
+  $('#p-play').textContent = P.done ? (P.i < P.list.length - 1 ? 'Next clip' : 'Start again') : pv.paused ? 'Play' : 'Pause';
+}, 80);
+$('#btn-present').onclick = present; $('#p-exit').onclick = pExit; $('#p-play').onclick = pPlay; $('#p-again').onclick = () => pGo(P.i);
+$('#p-prev').onclick = () => pGo(P.i - 1); $('#p-next').onclick = () => pGo(P.i + 1); pv.onclick = pPlay;
+$('#p-hold').onchange = e => savePref('screen-notes-hold', e.target.checked);
+document.addEventListener('fullscreenchange', () => { if (P.on && !document.fullscreenElement) pExit(); });
+window.addEventListener('keydown', e => {
+  if (!P.on) return;
+  const f = { ArrowRight: () => pGo(P.i + 1), ArrowLeft: () => pGo(P.i - 1), PageDown: () => pGo(P.i + 1), PageUp: () => pGo(P.i - 1), ' ': pPlay, r: () => pGo(P.i), R: () => pGo(P.i), Escape: pExit }[e.key];
+  if (e.key === ' ' && e.target.matches && e.target.matches('button:not(#p-play), input')) return;
+  if (f) { e.preventDefault(); e.stopPropagation(); f(); }
+}, true);
+
 /* ---------- voice file into notes ---------- */
 // Speech to text runs on this computer (Whisper, through Transformers.js). Only the speech model is downloaded.
 const STT = `
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';
 env.allowLocalModels = false;
-let asr;
+let asr, g, prev, prompt = '';
+// The word list goes in as "what was said before", which steers the spelling towards your words.
+const hear = async (audio, words) => {
+  const f = await asr.processor(audio), sot = g.decoder_start_token_id, noTs = g.no_timestamps_token_id;
+  const ids = [prev, ...Array.from(asr.tokenizer.encode(' ' + words, { add_special_tokens: false }), Number).slice(0, 180), sot, noTs + 1];
+  const out = await asr.model.generate({ inputs: f.input_features, decoder_input_ids: ids, return_timestamps: true, max_new_tokens: 200 });
+  const parts = []; let cur = { at: 0, toks: [] };
+  for (const t of out[0].tolist().map(Number).slice(ids.length)) {
+    if (t > noTs) { const x = (t - noTs - 1) * .02; if (cur && cur.toks.length) { cur.end = x; parts.push(cur); cur = null; } else cur = { at: x, toks: [] }; }
+    else if (t < g.eos_token_id) (cur = cur || { at: 0, toks: [] }).toks.push(t);
+  }
+  if (cur && cur.toks.length) parts.push(cur);
+  return parts.map(p => ({ at: p.at, end: p.end, text: asr.tokenizer.decode(p.toks) }));
+};
+const bare = t => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 onmessage = async ({ data: d }) => {
   try {
     if (d.model) {
+      prompt = d.prompt || '';
       asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-' + d.model + '.en', { dtype: 'q8', device: 'wasm',
         progress_callback: p => { if (p.status === 'progress' && p.total) postMessage({ file: p.file, loaded: p.loaded, total: p.total }); } });
+      g = asr.model.generation_config; prev = Number(asr.tokenizer.model.convert_tokens_to_ids(['<|startofprev|>'])[0]);
       postMessage({ ready: true });
     } else {
-      const r = await asr(d.audio, { return_timestamps: true });
-      postMessage({ id: d.id, parts: (r.chunks || []).map(c => ({ at: c.timestamp[0] || 0, end: c.timestamp[1], text: c.text })) });
+      let parts = [];
+      if (prompt && prev) try { parts = await hear(d.audio.slice(), prompt); } catch (e) { parts = []; }
+      const said = bare(parts.map(p => p.text).join(' '));
+      // nothing back, or the word list repeated: listen again without it
+      if (!said || (said.length > 60 && bare(prompt).includes(said.slice(0, 60)))) {
+        const r = await asr(d.audio, { return_timestamps: true });
+        parts = (r.chunks || []).map(c => ({ at: c.timestamp[0] || 0, end: c.timestamp[1], text: c.text }));
+      }
+      postMessage({ id: d.id, parts });
     }
   } catch (e) { postMessage({ id: d.id, error: String(e && e.message || e) }); }
 };`;
@@ -1196,9 +1357,10 @@ function findSpeech(a){
   return out.map(([x, y]) => [Math.max(0, x - .25), Math.min(a.length / 16000, y + .3)]);
 }
 function fixWords(t){
-  return t.replace(/\[[^\]]*\]|\([^)]*\)|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
+  t = t.replace(/\[[^\]]*\]|\([^)]*\)|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
     .replace(/\b(good|bad) (train|trans|tran|trend|trance)\b/gi, '$1 transition').replace(/^god (?=offen|defen|tran)/i, 'Good ').replace(/\b(laid|lay|lead) (close ?-?out)/gi, 'late $2').replace(/\boffense/gi, m => m[0] + 'ffence').replace(/\bdefense/gi, m => m[0] + 'efence')
     .replace(/\b(\d{1,2})\.(\d{2})\b/g, '$1:$2').replace(/\s+/g, ' ').trim();
+  return useFixes(t);
 }
 function piecesFrom(region, parts){
   const out = [];
@@ -1226,7 +1388,10 @@ async function makeVoiceNotes(blob = V.blob){
   S.notes = S.notes.filter(n => !n.voice); renderReview();
   const model = $('#voice-model').value, results = []; let next = 0, shown = 0, done = 0, failed = '', loaded = {};
   const show = () => { while (results[shown]) {
-    results[shown].forEach(p => { const k = S.notes.length; addNote({ t: p.t, text: p.text.replace(/^[a-z]/, c => c.toUpperCase()) }); S.notes.slice(k).forEach(n => n.voice = true); }); shown++;
+    results[shown].forEach(p => { const k = S.notes.length, l = S.notes[k-1];
+      // "Bad offence." then a pause, then the rest of it: one note
+      if (l && l.voice && !l.waiting && p.t - l.t < 6 && /^(good|bad) (offence|defence|transition)[.!,]*$/i.test(l.text) && mainFor(p.text) === 'Unsorted' && leadTime(p.text).said == null) {
+        l.text = l.text.replace(/[.!,]*$/, ', ') + p.text.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()); return; } addNote({ t: p.t, text: p.text.replace(/^[a-z]/, c => c.toUpperCase()) }); S.notes.slice(k).forEach(n => n.voice = true); }); shown++;
   } renderNotesList(); };
   await new Promise(finish => {
     run.wake = finish;
@@ -1247,7 +1412,7 @@ async function makeVoiceNotes(blob = V.blob){
         say(`Writing your notes: ${done} of ${talk.length}`, done / talk.length);
         done === talk.length ? finish() : feed();
       };
-      w.postMessage({ model });
+      w.postMessage({ model, prompt: wordPrompt() });
     };
     spawn();
   });
@@ -1400,10 +1565,10 @@ $('#btn-clips-from-notes').onclick = () => {
     const end = Math.min(duration(), Math.round((n.t - SET.lead + SET.len)*10)/10);
     if (end - start < 0.5) return;
     let c = S.clips.find(c => c.start === start && c.caption === n.text);
-    if (!c) { c = { id: nextId++, start, end, caption: n.text, ...noteCats(n), showCaption: true, blob: null }; S.clips.push(c); made++; }
+    if (!c) { c = { id: nextId++, start, end, caption: n.text, ...noteCats(n), showCaption: true, blob: null }; S.clips.push(c); made++; countWords(n.text); }
     S.selClips.add(c.id);
   });
-  S.selNotes.clear(); S.savedNotes = false;
+  S.selNotes.clear(); S.savedNotes = false; saveLearn();
   renderNotesList(); renderClips();
   $('#clipper').scrollIntoView({ block: 'start', behavior: 'smooth' });
   toast(made ? `Made ${made} ${made === 1 ? 'clip' : 'clips'} and selected them below` : 'Those clips already exist. They are selected below.');
@@ -1447,7 +1612,7 @@ function noteItem(n, q, inReview){
     let done = false;
     const finish = keep => {
       if (done) return; done = true;
-      if (keep && inp.value.trim()) { n.text = inp.value.trim(); S.savedNotes = false; }
+      if (keep && inp.value.trim() && inp.value.trim() !== n.text) { const was = n.text; n.text = inp.value.trim(); S.savedNotes = false; if (n.voice) { n.edited = true; learnFrom(was, n.text, n); } }
       rerender();
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
@@ -1572,8 +1737,10 @@ function addClipFromEditor(){
   const data = { start: draft.start, end: draft.end, caption: $('#clip-caption').value.trim(), showCaption: $('#clip-showcap').checked };
   data.tags = draft.tags || tagsFor(data.caption); data.main = draft.main || mainFor(data.caption);
   if (S.editingClip) {
+    const was = S.editingClip.caption;
     Object.assign(S.editingClip, data, { blob: null });
     toast('Clip updated');
+    if (was && data.caption && was !== data.caption) learnFrom(was, data.caption);
   } else {
     S.clips.push({ id: nextId++, ...data, blob: null });
     toast('Clip added');
@@ -1709,6 +1876,7 @@ function renderClips(){
     const li = document.createElement('li'); li.className = 'empty'; li.textContent = `No clips match “${$('#search').value.trim()}”.`; list.append(li);
   }
 
+  paintReady();
   // selection bar
   const has = S.clips.length > 0;
   $('#clip-selbar').hidden = !has;
@@ -1905,8 +2073,8 @@ $('#btn-save-video').onclick = () => {
 $('#btn-save-notes').onclick = () => {
   const base = S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`;
   const data = { app: 'screen-notes', version: 4, video: S.videoName || null, savedAt: new Date().toISOString(),
-                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
-                 subcategories: OWN,
+                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
+                 subcategories: OWN, words: LEARN.words, corrections: LEARN.fixes,
                  clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, main: c.main, tags: c.tags, showCaption: c.showCaption })) };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${base}-notes.json`);
   S.savedNotes = true;
@@ -1932,8 +2100,9 @@ async function loadNotesFile(f){
   try {
     const j = JSON.parse(text);
     const arr = Array.isArray(j) ? j : (j.notes || []);
-    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(n.voice ? { voice: true } : {}), ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
+    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
     (Array.isArray(j.subcategories) ? j.subcategories : []).forEach(addSub);
+    strs(j.words, 40).forEach(w => addWord(w)); (Array.isArray(j.corrections) ? j.corrections : []).filter(okFix).forEach(f => { if (!LEARN.fixes.some(x => x.from === plain(f.from).join(' '))) addFix(f.from, f.to); }); saveLearn();
     clips = (j.clips || []).filter(c => c && isFinite(c.start) && isFinite(c.end))
       .map(c => ({ start: +c.start, end: +c.end, caption: String(c.caption || ''), tags: (Array.isArray(c.tags) ? c.tags.filter(t => subNames().includes(t)) : tagsFor(String(c.caption || ''))), main: MAINS.includes(c.main) ? c.main : mainFor(String(c.caption || '')), showCaption: c.showCaption !== false }));
   } catch (_) {
@@ -1945,7 +2114,7 @@ async function loadNotesFile(f){
   if (!notes.length && !clips.length) { toast('No notes found in that file.'); return; }
   S.notes = notes.map(n => ({ id: nextId++, ...n }));
   S.clips = clips.map(c => ({ id: nextId++, ...c, blob: null }));
-  S.selNotes.clear(); S.selClips.clear();
+  S.selNotes.clear(); S.selClips = new Set(S.clips.map(c => c.id));
   S.cat = S.sub = ''; stopQueue(); S.reel = null; S.savedNotes = true;
   renderReview();
   toast(`Loaded ${notes.length} notes${clips.length ? ` and ${clips.length} clips` : ''}`);
