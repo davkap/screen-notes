@@ -10,4 +10,6 @@ Your voice is recorded to its own file and turned into notes on your computer. Y
 
 Fix a misheard word once and it is remembered. **My words** shows what it has learned. **Present** plays your clips full screen with each note below the video.
 
+Learned words can be shared with a link or saved as a backup file from **My words**. Words in `team-words.json` load for everyone who opens the page. That file is public.
+
 Everything runs in your browser. Recordings, notes and clips stay on your computer; nothing is uploaded. Works best in Chrome or Edge on a computer.

@@ -492,10 +492,19 @@ body.pip .float-head{display:flex}
 <dialog id="words-dialog" class="words" aria-labelledby="words-title"><div class="panel">
   <div class="dlg-head"><h3 id="words-title">My words</h3><button class="btn sm" id="words-close" type="button">Done</button></div>
   <p class="muted" style="font-size:14px">When you fix a word in a voice note, it’s remembered here and used the next time your voice becomes notes. Words you keep in three or more clips are added too.</p>
+  <div id="team-box" hidden><h4>Team words, for everyone who opens this page</h4><div id="t-list" class="muted" style="font-size:14px"></div></div>
   <div><h4>Words to listen for</h4><div class="chips" id="w-list"></div></div>
   <form id="w-form"><input id="w-new" maxlength="40" placeholder="Add a word or name" aria-label="Word to listen for"><button class="btn">Add</button></form>
   <div><h4>Corrections</h4><div class="chips" id="f-list"></div></div>
   <form id="f-form"><input id="f-from" maxlength="60" placeholder="It writes" aria-label="What it writes"><input id="f-to" maxlength="60" placeholder="I said" aria-label="What you said"><button class="btn">Add</button></form>
+  <div><h4>Share or back up</h4><p class="muted" style="font-size:14px;margin-bottom:8px">Send the link to another coach and their Screen Notes gets your words, corrections and subcategories. It works in any browser and needs no account.</p>
+  <div class="toolbar"><button class="btn primary" id="w-link" type="button">Copy share link</button><button class="btn" id="w-save" type="button">Save backup file</button><label class="btn file-label">Load backup file<input type="file" id="w-load" accept=".json,application/json"></label></div>
+  <input id="w-url" readonly hidden aria-label="Share link"></div>
+</div></dialog>
+<dialog id="take-dialog" class="words" aria-labelledby="take-title"><div class="panel">
+  <h3 id="take-title">Add these shared words?</h3><div id="take-list" style="overflow-wrap:anywhere"></div>
+  <p class="muted" style="font-size:14px">They’re added to yours. Nothing you have is replaced.</p>
+  <div class="toolbar"><button class="btn primary" id="take-yes" type="button">Add them</button><button class="btn" id="take-no" type="button">No thanks</button></div>
 </div></dialog>
 <div id="present" role="dialog" aria-label="Presentation" hidden>
   <video id="pv" playsinline></video>
@@ -1177,7 +1186,40 @@ LEARN = { words: strs(LEARN.words, 40), fixes: (Array.isArray(LEARN.fixes) ? LEA
 const COMMON = new Set("a about after again all also an and any are as at away back be because been before being but by call can come could did do does down each every for from get gets getting go goes going got had has have he her here him his how i if in into is it its just know let like look lot make me more most my need needs no not now of off on one or our out over own part play put right really see she should so some still take than that the their them then there these they this those time to too two under up us very was way we well went were what when where which who why will with would yes you your yeah okay left side great nice late slow early first second third".split(' '));
 const TERMS = new Set('good bad offence defence transition offense defense screen zone slob blob press rebound'.split(' '));
 function plain(t){ return String(t).toLowerCase().replace(/[’']/g, "'").match(/[a-z0-9'-]+/g) || []; }
-function saveLearn(){ savePref('screen-notes-words', LEARN); if ($('#words-dialog').open) paintWords(); }
+// Words kept in the site itself (team-words.json), so everyone who opens the page has them.
+let TEAM = { words: [], fixes: [] };
+fetch('team-words.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { TEAM = { words: strs(j.words, 40), fixes: (Array.isArray(j.fixes) ? j.fixes : []).filter(okFix) }; if ($('#words-dialog').open) paintWords(); } }).catch(() => {});
+function pack(){ return { app: 'screen-notes-words', words: LEARN.words, corrections: LEARN.fixes, subcategories: OWN }; }
+function takeWords(j){ // adds to what is here and never replaces it; returns how many were new
+  const n = LEARN.words.length + LEARN.fixes.length + OWN.length;
+  strs(j.words, 40).slice(0, 500).forEach(w => addWord(w, true));
+  (Array.isArray(j.corrections) ? j.corrections : []).filter(okFix).slice(0, 500).forEach(f => { if (!LEARN.fixes.some(x => x.from === plain(f.from).join(' '))) addFix(f.from, f.to); });
+  strs(j.subcategories, 30).slice(0, 50).forEach(addSub);
+  saveLearn(); return LEARN.words.length + LEARN.fixes.length + OWN.length - n;
+}
+function readLink(){
+  const m = location.hash.match(/^#words=([\w-]+)$/); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  let j; try { j = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); } catch (_) { toast('That share link is incomplete. Ask for it again.'); return; }
+  const f = (Array.isArray(j.corrections) ? j.corrections : []).filter(okFix), l = [...strs(j.words, 40), ...f.map(x => `${x.from} → ${x.to}`), ...strs(j.subcategories, 30)];
+  if (!l.length) { toast('That share link has no words in it.'); return; }
+  $('#take-list').textContent = l.join(', '); $('#take-dialog').showModal();
+  $('#take-yes').onclick = () => { const n = takeWords(j); $('#take-dialog').close(); toast(n ? `Added ${n} from the link` : 'You already have all of these'); renderReview(); };
+  $('#take-no').onclick = () => $('#take-dialog').close();
+}
+window.addEventListener('hashchange', readLink); window.addEventListener('load', readLink);
+$('#w-link').onclick = async () => {
+  if (!LEARN.words.length && !LEARN.fixes.length && !OWN.length) { toast('There are no words to share yet.'); return; }
+  const b = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(pack())))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const u = location.href.split(/[?#]/)[0] + '#words=' + b, box = $('#w-url');
+  try { await navigator.clipboard.writeText(u); $('#w-link').textContent = 'Link copied'; setTimeout(() => $('#w-link').textContent = 'Copy share link', 2500); }
+  catch (_) { box.hidden = false; box.value = u; box.focus(); box.select(); }
+};
+$('#w-save').onclick = () => download(new Blob([JSON.stringify(pack(), null, 2)], { type: 'application/json' }), 'screen-notes-words.json');
+$('#w-load').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let n; try { n = takeWords(JSON.parse(await f.text())); } catch (_) { $('#w-list').prepend('That file could not be read. '); return; } paintWords(); if (!n) $('#w-load').parentNode.firstChild.textContent = 'Already up to date'; });
+let kept = false;
+function saveLearn(){ if (!kept && navigator.storage && navigator.storage.persist) { kept = true; navigator.storage.persist().catch(() => {}); } // ask the browser not to clear this
+  savePref('screen-notes-words', LEARN); if ($('#words-dialog').open) paintWords(); }
 function addWord(w, byHand){
   w = w.trim().slice(0, 40); const k = w.toLowerCase();
   if (!w || LEARN.words.some(x => x.toLowerCase() === k) || (!byHand && LEARN.no.includes(k))) return;
@@ -1185,7 +1227,7 @@ function addWord(w, byHand){
 }
 function addFix(from, to){ const k = plain(from).join(' '); if (!k || k === plain(to).join(' ')) return false; LEARN.fixes = LEARN.fixes.filter(f => f.from !== k); LEARN.fixes.push({ from: k, to: to.trim().slice(0, 60) }); return true; }
 function useFixes(t){
-  [...LEARN.fixes].sort((a, b) => b.from.length - a.from.length).forEach(f => {
+  [...LEARN.fixes, ...TEAM.fixes.filter(t => !LEARN.fixes.some(f => plain(f.from).join(' ') === plain(t.from).join(' ')))].sort((a, b) => b.from.length - a.from.length).forEach(f => {
     const re = new RegExp("(^|[^a-z0-9'])" + plain(f.from).map(x => x.replace(/[-']/g, '\\$&')).join("[\\s,.-]+") + "(?![a-z0-9'])", 'gi');
     t = t.replace(re, (m, a) => { const hit = m.slice(a.length); return a + (/^[A-Z]/.test(hit) ? f.to[0].toUpperCase() + f.to.slice(1) : f.to); });
   });
@@ -1193,7 +1235,7 @@ function useFixes(t){
 }
 // Whisper reads this as text that came just before, newest words last because it weighs those most.
 function wordPrompt(){
-  const w = [...OWN, ...LEARN.words].slice(-45);
+  const w = [...new Set([...TEAM.words, ...OWN, ...LEARN.words])].slice(-45);
   return `Basketball film notes. Good offence, ball screen. Bad defence, late close out. Good transition, zone, press, rebound, slob, blob.${w.length ? ' ' + w.join(', ') + '.' : ''}`;
 }
 function distance(a, b){
@@ -1231,6 +1273,7 @@ function countWords(text){ // words you keep using in clips become words to list
   new Set(plain(text)).forEach(w => { if (w.length < 3 || /\d/.test(w) || COMMON.has(w) || TERMS.has(w)) return; LEARN.seen[w] = (LEARN.seen[w] || 0) + 1; if (LEARN.seen[w] === 3) addWord(w); });
 }
 function paintWords(){
+  $('#team-box').hidden = !TEAM.words.length && !TEAM.fixes.length; $('#t-list').textContent = [...TEAM.words, ...TEAM.fixes.map(f => `${f.from} → ${f.to}`)].join(', ');
   const fill = (sel, list, label, drop, none) => { const box = $(sel); box.textContent = ''; if (!list.length) { box.textContent = none; return; }
     list.forEach(x => { const c = document.createElement('span'), b = document.createElement('button'); c.append(label(x)); b.type = 'button'; b.textContent = '×'; b.setAttribute('aria-label', `Remove ${label(x)}`); b.onclick = () => { drop(x); saveLearn(); }; c.append(b); box.append(c); }); };
   fill('#w-list', LEARN.words, x => x, x => { LEARN.words = LEARN.words.filter(w => w !== x); LEARN.no.push(x.toLowerCase()); }, 'None yet.');
@@ -2099,6 +2142,7 @@ async function loadNotesFile(f){
   let notes = [], clips = [];
   try {
     const j = JSON.parse(text);
+    if (j && j.app === 'screen-notes-words') { const n = takeWords(j); toast(n ? `Added ${n} learned words and corrections` : 'You already have all of these'); return; }
     const arr = Array.isArray(j) ? j : (j.notes || []);
     notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
     (Array.isArray(j.subcategories) ? j.subcategories : []).forEach(addSub);
