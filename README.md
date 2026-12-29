@@ -12,4 +12,6 @@ Fix a misheard word once and it is remembered. **My words** shows what it has le
 
 Learned words can be shared with a link or saved as a backup file from **My words**. Words in `team-words.json` load for everyone who opens the page. That file is public.
 
+Clips are cut with [Mediabunny](https://mediabunny.dev) (MPL-2.0) without playing the video, and several clips download as one zip file.
+
 Everything runs in your browser. Recordings, notes and clips stay on your computer; nothing is uploaded. Works best in Chrome or Edge on a computer.

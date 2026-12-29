@@ -239,6 +239,12 @@ body.pip .float-head{display:flex}
 #p-note{font-size:clamp(24px,3.6vw,46px);font-weight:600;line-height:1.2;overflow-wrap:anywhere}#p-meta{font-size:clamp(15px,1.5vw,20px);color:#b9c4d4}
 #p-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px clamp(16px,4vw,56px) calc(14px + env(safe-area-inset-bottom,0px))}
 #p-ctl .btn{background:#1d2530;color:#fff;border-color:#3a4656}#p-ctl .btn.primary{background:#7aa2ff;color:#0d1420}#p-ctl label{display:flex;gap:6px;align-items:center;font-size:14px;color:#b9c4d4}
+/* stack the clip buttons under the text whenever the list itself is narrow, whatever the window size */
+#clips{container-type:inline-size}
+@container (max-width:760px){#clips .clip{grid-template-columns:auto auto minmax(0,1fr)}#clips .clip-btns{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}}
+#export-msg{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px}#export-msg.bad{border-color:var(--rec)}
+.note{position:relative}.n-actions{position:absolute;right:4px;top:4px;padding:0;background:var(--sunk);border-radius:6px}
+@media (hover:none){.note{flex-wrap:wrap}.n-actions{position:static;width:100%;justify-content:flex-end;background:none}}
 /* Film room: categories, playlist order, notes from a voice memo */
 .cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
 .catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -449,6 +455,7 @@ body.pip .float-head{display:flex}
           <button class="btn" id="btn-reel" type="button">Make one video</button>
           <span id="reel-out" class="toolbar"></span>
         </div>
+        <p id="export-msg" role="status" hidden></p>
         <p class="share-help" id="share-help" hidden></p>
       </div>
 
@@ -479,9 +486,11 @@ body.pip .float-head{display:flex}
       </details>
       <div class="said-bar" id="said-bar" hidden><span id="said-text"></span><button class="btn sm" id="btn-said" type="button"></button></div>
       <div class="catbox" id="note-cats" role="group" aria-label="Show one category"></div>
+      <div class="said-bar" id="split-bar" hidden><span id="split-text"></span><button class="btn sm" id="btn-splits" type="button">Combine them</button></div>
       <div class="selbar notes-sel" id="note-selbar" hidden>
         <label><input type="checkbox" id="note-selall"> <span id="note-selall-label">Select all shown</span></label>
         <span class="spacer"></span>
+        <button class="btn sm" id="btn-combine" type="button" hidden>Combine</button>
         <button class="btn sm primary" id="btn-clips-from-notes" type="button" disabled>Make clips</button>
       </div>
       <ul class="notes" id="review-notes"></ul>
@@ -521,6 +530,7 @@ body.pip .float-head{display:flex}
       <div class="field"><label for="set-skip">Jump back / ahead (sec)</label><input class="tinput" type="number" id="set-skip" min="1" max="60" step="1"></div>
       <div class="field"><label for="set-lead">Clip starts before note (sec)</label><input class="tinput" type="number" id="set-lead" min="0" max="60" step="1"></div>
       <div class="field"><label for="set-len">Clip length from note (sec)</label><input class="tinput" type="number" id="set-len" min="2" max="120" step="1"></div>
+      <div class="field"><label for="set-join">Longest pause inside one voice note (sec)</label><input class="tinput" type="number" id="set-join" min="1" max="15" step="1"></div>
     </div>
     <div class="dlg-foot"><button class="btn sm" id="keys-reset" type="button">Reset to defaults</button></div>
   </div>
@@ -548,6 +558,7 @@ body.pip .float-head{display:flex}
 <script>
 const $ = s => document.querySelector(s);
 const ICON = {
+  join:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V9M7 13l5-5 5 5M5 3h14"/></svg>',
   edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
   clip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/></svg>'
@@ -674,7 +685,7 @@ function download(blob, name){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 600000); // Chrome may wait for a permission or a folder first
 }
 const canShareFiles = (() => {
   try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] })); }
@@ -722,7 +733,7 @@ const ACTIONS = [
   { id: 'playT',     def: 'Alt+K',            label: () => 'Play / pause (works while typing)' },
   { id: 'forwardT',  def: 'Alt+L',            label: () => `Jump ahead ${SET.skip} sec (works while typing)` }
 ];
-const DEFAULT_SET = { skip: 5, lead: 5, len: 15 };
+const DEFAULT_SET = { skip: 5, lead: 5, len: 15, join: 4 };
 let SET = { ...DEFAULT_SET, ...loadPref('screen-notes-settings', {}) };
 let KEYS = Object.fromEntries(ACTIONS.map(a => [a.id, a.def]));
 Object.assign(KEYS, loadPref('screen-notes-keys', {}));
@@ -765,7 +776,7 @@ function renderKeyList(){
 }
 $('#btn-keys').onclick = () => {
   capturing = null;
-  $('#set-skip').value = SET.skip; $('#set-lead').value = SET.lead; $('#set-len').value = SET.len;
+  $('#set-skip').value = SET.skip; $('#set-lead').value = SET.lead; $('#set-len').value = SET.len; $('#set-join').value = SET.join;
   renderKeyList(); $('#keys-dialog').showModal();
 };
 $('#keys-close').onclick = () => $('#keys-dialog').close();
@@ -783,7 +794,7 @@ $('#keys-dialog').addEventListener('keydown', e => {
   capturing = null; renderKeyList(); paintKeys();
   if (other) toast(`Swapped with “${ACTIONS.find(a => a.id === other).label()}”`);
 });
-[['#set-skip','skip',1,60],['#set-lead','lead',0,60],['#set-len','len',2,120]].forEach(([id, key, lo, hi]) => {
+[['#set-skip','skip',1,60],['#set-lead','lead',0,60],['#set-len','len',2,120],['#set-join','join',1,15]].forEach(([id, key, lo, hi]) => {
   $(id).addEventListener('change', () => {
     const v = Math.min(hi, Math.max(lo, Math.round(Number($(id).value) || DEFAULT_SET[key])));
     SET[key] = v; $(id).value = v; savePref('screen-notes-settings', SET); paintKeys(); renderKeyList();
@@ -792,7 +803,7 @@ $('#keys-dialog').addEventListener('keydown', e => {
 $('#keys-reset').onclick = () => {
   KEYS = Object.fromEntries(ACTIONS.map(a => [a.id, a.def])); SET = { ...DEFAULT_SET };
   savePref('screen-notes-keys', KEYS); savePref('screen-notes-settings', SET);
-  $('#set-skip').value = SET.skip; $('#set-lead').value = SET.lead; $('#set-len').value = SET.len;
+  $('#set-skip').value = SET.skip; $('#set-lead').value = SET.lead; $('#set-len').value = SET.len; $('#set-join').value = SET.join;
   renderKeyList(); paintKeys();
 };
 
@@ -1400,7 +1411,7 @@ function findSpeech(a){
   return out.map(([x, y]) => [Math.max(0, x - .25), Math.min(a.length / 16000, y + .3)]);
 }
 function fixWords(t){
-  t = t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
+  t = t.replace(/^\s*(by|bye|buy) (?=offen|defen|transition)/i, 'Bad ').replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
     .replace(/\b(good|bad) (train|trans|tran|trend|trance)\b/gi, '$1 transition').replace(/^god (?=offen|defen|tran)/i, 'Good ').replace(/\b(laid|lay|lead) (close ?-?out)/gi, 'late $2').replace(/\boffense/gi, m => m[0] + 'ffence').replace(/\bdefense/gi, m => m[0] + 'efence')
     .replace(/\b(\d{1,2})\.(\d{2})\b/g, '$1:$2').replace(/\s+/g, ' ').trim();
   return useFixes(t);
@@ -1414,6 +1425,7 @@ function piecesFrom(region, parts){
     if (l && !own && p.at - l.end < 1.2) { l.text += ' ' + text; l.end = p.end ?? p.at; }
     else out.push({ t: region[0] + p.at, end: p.end ?? p.at, text });
   });
+  out.forEach(o => o.stop = Math.max(o.t, region[0] + Math.min(o.end, region[1] - region[0])));
   return out;
 }
 async function makeVoiceNotes(blob = V.blob){
@@ -1433,8 +1445,10 @@ async function makeVoiceNotes(blob = V.blob){
   const show = () => { while (results[shown]) {
     results[shown].forEach(p => { const k = S.notes.length, l = S.notes[k-1];
       // "Bad offence." then a pause, then the rest of it: one note
-      if (l && l.voice && !l.waiting && p.t - l.t < 6 && /^(good|bad) (offence|defence|transition)[.!,]*$/i.test(l.text) && mainFor(p.text) === 'Unsorted' && leadTime(p.text).said == null) {
-        l.text = l.text.replace(/[.!,]*$/, ', ') + p.text.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()); return; } addNote({ t: p.t, text: p.text.replace(/^[a-z]/, c => c.toUpperCase()) }); S.notes.slice(k).forEach(n => n.voice = true); }); shown++;
+      if (l && l.voice && !l.waiting && S.tail && S.tail.id === l.id && p.t - S.tail.stop < SET.join && p.stop - l.t < 25 && mainFor(l.text) !== 'Unsorted' && mainFor(p.text) === 'Unsorted' && leadTime(p.text).said == null) {
+        l.text = joinText(l.text, p.text);
+        S.tail.stop = p.stop; return; }
+      addNote({ t: p.t, text: p.text.replace(/^[a-z]/, c => c.toUpperCase()) }); S.notes.slice(k).forEach(n => n.voice = true); if (S.notes.length > k) S.tail = { id: S.notes[S.notes.length-1].id, stop: p.stop }; }); shown++;
   } renderNotesList(); };
   await new Promise(finish => {
     run.wake = finish;
@@ -1583,7 +1597,48 @@ function renderNotesList(){
   paintNoteSel();
   markActive();
 }
+/* ---------- combining notes ---------- */
+const flat = t => plain(t).join(' ');
+function joinText(a, b){
+  a = a.replace(/([.!?])(?=[A-Z][a-z])/g, '$1 '); b = fixWords(b); const x = flat(a), y = flat(b);
+  if (!y || (' ' + x + ' ').includes(' ' + y + ' ')) return a;
+  if ((' ' + y + ' ').includes(' ' + x + ' ')) return b;
+  if (y.length > 12 && 1 - distance(x.slice(-y.length), y) / y.length > .72) return a; // the same words heard twice
+  if (/^(good|bad) (offence|defence|transition)[.!,]*$/i.test(a)) return a.replace(/[.!,]*$/, ', ') + b.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+  return a.replace(/[\s,]*$/, '').replace(/([^.!?])$/, '$1.') + ' ' + b.replace(/^[a-z]/, c => c.toUpperCase());
+}
+const talkTime = t => plain(t).length * .4 + .3;
+function findSplits(){ // a note with a category, then short pauses, then more words with no category of their own
+  const out = []; let g = null;
+  sorted().forEach(n => {
+    const last = g && g[g.length-1];
+    if (last && mainFor(fixWords(g[0].text)) !== 'Unsorted' && n.voice && n.said == null && n.t - g[0].t < 25 && n.t - last.t - talkTime(last.text) < SET.join
+      && (mainFor(fixWords(n.text)) === 'Unsorted' || g.some(x => (' ' + flat(x.text) + ' ').includes(' ' + flat(fixWords(n.text)) + ' ')))) g.push(n);
+    else { if (g && g.length > 1) out.push(g); g = n.voice ? [n] : null; }
+  });
+  if (g && g.length > 1) out.push(g);
+  return out;
+}
+function combine(groups){
+  const notes = S.notes.map(n => ({ ...n })), clips = S.clips.map(c => ({ ...c })), sel = [...S.selClips]; let gone = 0;
+  const clipOf = (n, text) => S.clips.filter(c => c.caption === text && Math.abs(c.start - Math.max(0, n.t - SET.lead)) < .2);
+  groups.forEach(g => {
+    const first = g[0], was = first.text, mine = clipOf(first, was);
+    g.slice(1).forEach(n => { first.text = joinText(first.text, n.text);
+      clipOf(n, n.text).forEach(c => { if (mine.length) S.clips.splice(S.clips.indexOf(c), 1); else { c.start = Math.max(0, Math.round((first.t - SET.lead)*10)/10); mine.push(c); c.blob = null; } });
+      S.notes.splice(S.notes.indexOf(n), 1); gone++; });
+    first.edited = true;
+    mine.forEach(c => { if (c.caption !== first.text) Object.assign(c, { caption: first.text, ...noteCats(first), blob: null }); });
+  });
+  S.selNotes.clear(); S.savedNotes = false; S.reel = null; renderNotesList(); renderClips();
+  toast(`Combined ${gone + groups.length} notes into ${groups.length}`, () => { S.notes = notes; S.clips = clips; S.selClips = new Set(sel); renderNotesList(); renderClips(); });
+}
+$('#btn-combine').onclick = () => { const g = sorted().filter(n => S.selNotes.has(n.id)); if (g.length > 1) combine([g]); };
+$('#btn-splits').onclick = () => combine(findSplits());
 function paintNoteSel(){
+  const sp = V.run ? [] : findSplits(), cnt = sp.reduce((a, g) => a + g.length, 0);
+  $('#split-bar').hidden = !sp.length; $('#split-text').textContent = `${cnt} notes look like ${sp.length === 1 ? 'one note' : sp.length + ' notes'} split up by pauses.`;
+  $('#btn-combine').hidden = S.selNotes.size < 2; $('#btn-combine').textContent = `Combine ${S.selNotes.size}`;
   const ns = S.shownNotes || [], q = $('#search').value.trim();
   [...S.selNotes].forEach(id => { if (!S.notes.some(n => n.id === id)) S.selNotes.delete(id); });
   $('#note-selbar').hidden = !S.videoUrl || !S.notes.length;
@@ -1648,6 +1703,7 @@ function noteItem(n, q, inReview){
   else if (S.mode === 'idle') jump.onclick = () => toast('Load the video to jump to this moment.');
   else jump.tabIndex = -1;
   const actions = document.createElement('div'); actions.className = 'n-actions';
+  if (inReview && S.notes.length > 1) actions.append(iconBtn(ICON.join, 'Combine with the note above', () => { const l = sorted(), i = l.indexOf(n); i ? combine([[l[i-1], n]]) : toast('This is the first note.'); }));
   if (inReview) actions.append(iconBtn(ICON.clip, 'Make a clip from this note', () => clipFromNote(n)));
   actions.append(iconBtn(ICON.edit, 'Edit note', () => {
     const inp = document.createElement('input'); inp.className = 'n-edit'; inp.value = n.text; inp.setAttribute('aria-label', 'Edit note');
@@ -1906,7 +1962,7 @@ function renderClips(){
         mk('Save', () => download(c.blob, clipFile(c)));
         if (canShareFiles) mk('Share', () => shareBlobs([c.blob], [clipFile(c)]));
       } else {
-        mk('Make video', () => makeClip(c)).disabled = !!S.exporting;
+        mk('Download', () => makeClip(c)).disabled = !!S.exporting;
       }
       mk('Delete', () => {
         S.clips.splice(S.clips.indexOf(c), 1); S.selClips.delete(c.id); S.reel = null; S.savedNotes = false; renderClips();
@@ -1941,10 +1997,11 @@ function renderClips(){
   const shareBtn = $('#btn-share-sel'), saveBtn = $('#btn-save-sel'), reelBtn = $('#btn-reel');
   if (missing.length) {
     shareBtn.hidden = false;
-    shareBtn.textContent = `Make ${missing.length} ${missing.length === 1 ? 'video' : 'videos'}`;
+    shareBtn.textContent = `Download ${sel.length} ${sel.length === 1 ? 'clip' : 'clips'}`;
     shareBtn.disabled = busy;
     shareBtn.onclick = makeSelected;
-    saveBtn.hidden = true;
+    saveBtn.hidden = missing.length === sel.length; saveBtn.disabled = busy;
+    { const ok = sel.filter(c => c.blob); saveBtn.textContent = `Save ${ok.length} finished`; saveBtn.onclick = () => saveClips(ok); }
   } else {
     shareBtn.hidden = !canShareFiles;
     shareBtn.textContent = sel.length ? `Share ${sel.length} ${sel.length === 1 ? 'clip' : 'clips'}` : 'Share';
@@ -1953,7 +2010,7 @@ function renderClips(){
     saveBtn.hidden = false;
     saveBtn.textContent = sel.length ? `Save ${sel.length} ${sel.length === 1 ? 'clip' : 'clips'}` : 'Save';
     saveBtn.disabled = !sel.length || busy;
-    saveBtn.onclick = () => sel.forEach((c, k) => setTimeout(() => download(c.blob, clipFile(c)), k * 500));
+    saveBtn.onclick = () => saveClips(sel);
   }
 
   const reelKey = sel.map(c => c.id + ':' + c.start + ':' + c.end + ':' + c.caption).join('|');
@@ -2015,29 +2072,61 @@ function drawCaption(ctx, W, H, text){
   lines.forEach((l, i) => ctx.fillText(l, pad * 2, H - boxH + pad * 0.8 + i * lh));
 }
 
+// Several clips are saved as one zip, because Chrome blocks a page that starts many downloads.
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+async function zip(files){
+  const out = [], dir = []; let at = 0;
+  const d = new Date(), time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, day = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate();
+  for (const { name, blob } of files) {
+    const b = new Uint8Array(await blob.arrayBuffer()), nm = new TextEncoder().encode(name); let c = 0xFFFFFFFF;
+    for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8);
+    c = (c ^ 0xFFFFFFFF) >>> 0;
+    const head = central => { const v = new DataView(new ArrayBuffer(central ? 46 : 30)); let p = 0; const u16 = x => { v.setUint16(p, x, true); p += 2; }, u32 = x => { v.setUint32(p, x, true); p += 4; };
+      u32(central ? 0x02014b50 : 0x04034b50); if (central) u16(20); u16(20); u16(0x800); u16(0); u16(time); u16(day); u32(c); u32(b.length); u32(b.length); u16(nm.length); u16(0);
+      if (central) { u16(0); u16(0); u16(0); u32(0); u32(at); } return v; };
+    dir.push(head(true), nm); out.push(head(false), nm, blob); at += 30 + nm.length + b.length;
+  }
+  const size = dir.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, at, true);
+  return new Blob([...out, ...dir, e], { type: 'application/zip' });
+}
+async function saveClips(sel){
+  if (sel.length === 1) { download(sel[0].blob, clipFile(sel[0])); return; }
+  download(await zip(sel.map(c => ({ name: clipFile(c), blob: c.blob }))), `clips-${stamp()}.zip`);
+  exportMsg(`Saved ${sel.length} clips in one zip file in your Downloads. Double-click it to open them.`);
+}
+function exportMsg(m, bad){ const e = $('#export-msg'); e.hidden = !m; e.textContent = m || ''; e.classList.toggle('bad', !!bad); }
+
 // Plays the chosen parts of the video off-screen and records them, with the caption drawn on top.
+// Nothing here may wait forever: every step has a time limit, and Cancel works at any point.
 async function recordSegments(segs, onProgress, signal){
-  const ac = new AudioContext();
-  const v = document.createElement('video');
-  v.src = S.videoUrl; v.playsInline = true; v.preload = 'auto';
+  let ac, v, rec, raf = 0;
+  const limit = (p, ms, what) => new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error(what)), ms), stop = () => no(new DOMException('cancelled', 'AbortError'));
+    if (signal.aborted) stop(); signal.addEventListener('abort', stop, { once: true });
+    Promise.resolve(p).then(ok, no).finally(() => { clearTimeout(t); signal.removeEventListener('abort', stop); });
+  });
+  const shown = () => document.hidden ? new Promise(r => document.addEventListener('visibilitychange', function f(){ if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } })) : null;
   try {
-    await fixDuration(v);
+    if (document.hidden) { exportMsg('Paused. Come back to this tab to keep making videos.'); await limit(shown(), 864e5, 'hidden'); }
+    ac = new AudioContext(); v = document.createElement('video');
+    v.src = S.videoUrl; v.playsInline = true; v.preload = 'auto'; v.className = 'vsc-nospeed';
+    await limit(fixDuration(v), 20000, 'the video would not open');
     const vw = v.videoWidth || 1280, vh = v.videoHeight || 720;
     const W = Math.min(1280, vw) & ~1, H = Math.round(W * vh / vw / 2) * 2;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
     const src = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination();
     src.connect(dest);
-    await ac.resume();
+    await limit(ac.resume(), 8000, 'the sound would not start');
     const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
     const mime = pickMime();
-    let rec;
     try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3_000_000 }); }
     catch (_) { rec = new MediaRecorder(stream, { videoBitsPerSecond: 3_000_000 }); }
     const chunks = [];
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     const stopped = new Promise(r => rec.onstop = r);
-    let cur = null, raf = 0;
+    let cur = null;
     const draw = () => {
       ctx.drawImage(v, 0, 0, W, H);
       if (cur && cur.showCaption && cur.caption) drawCaption(ctx, W, H, cur.caption);
@@ -2045,66 +2134,157 @@ async function recordSegments(segs, onProgress, signal){
     };
     const total = segs.reduce((a, s) => a + (s.end - s.start), 0) || 1;
     let done = 0;
-    for (let i = 0; i < segs.length && !signal.aborted; i++) {
+    for (let i = 0; i < segs.length; i++) {
       const seg = segs[i]; cur = seg;
-      await new Promise(r => { v.addEventListener('seeked', r, { once: true }); v.currentTime = seg.start; });
+      await limit(new Promise(r => { v.addEventListener('seeked', r, { once: true }); v.currentTime = seg.start; }), 15000, 'the video would not jump to the clip');
       cancelAnimationFrame(raf); draw();
       if (i === 0) rec.start(500); else rec.resume();
-      await v.play();
-      await new Promise(r => {
-        const tick = () => {
-          if (signal.aborted || v.ended || v.currentTime >= seg.end) return r();
-          onProgress((done + v.currentTime - seg.start) / total);
-          setTimeout(tick, 40);
-        };
-        tick();
-      });
+      await limit(v.play(), 10000, 'the video would not play');
+      let last = v.currentTime, moved = performance.now();
+      while (!v.ended && v.currentTime < seg.end) {
+        await limit(new Promise(r => setTimeout(r, 40)), 60000, 'the timer stopped');
+        if (document.hidden) { // a hidden tab stops drawing, which would freeze the picture
+          rec.pause(); v.pause(); const was = $('#export-msg').textContent; exportMsg('Paused. Come back to this tab to keep making videos.');
+          await limit(shown(), 864e5, 'hidden'); exportMsg(was); rec.resume(); await limit(v.play(), 10000, 'the video would not play'); moved = performance.now();
+        }
+        if (v.playbackRate !== 1) v.playbackRate = 1; // speed extensions change every video on a page
+        const now = performance.now();
+        if (v.currentTime !== last) { last = v.currentTime; moved = now; }
+        else if (now - moved > 12000) throw new Error('the video stopped playing');
+        else if (v.paused && now - moved > 300) v.play().catch(() => {});
+        onProgress((done + v.currentTime - seg.start) / total);
+      }
       v.pause(); rec.pause();
       done += seg.end - seg.start;
     }
-    rec.stop(); await stopped; cancelAnimationFrame(raf);
-    if (signal.aborted) throw new DOMException('cancelled', 'AbortError');
-    return new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
-  } finally {
-    v.pause(); v.removeAttribute('src'); v.load(); ac.close();
-  }
-}
-async function runExport(target, segs){
-  const ctrl = new AbortController();
-  S.exporting = { target, ctrl, bar: null };
-  renderClips();
-  try {
-    const blob = await recordSegments(segs, p => { if (S.exporting.bar) S.exporting.bar.style.width = (Math.min(1, p) * 100).toFixed(1) + '%'; }, ctrl.signal);
+    rec.stop(); await limit(stopped, 10000, 'the clip would not finish');
+    const blob = new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
+    if (blob.size < 2000) throw new Error('the clip came out empty');
     return blob;
-  } catch (e) {
-    if (e.name !== 'AbortError') toast('Could not make the video. Try Chrome or Edge.');
-    return null;
   } finally {
-    S.exporting = null;
+    cancelAnimationFrame(raf);
+    if (rec && rec.state !== 'inactive') try { rec.stop(); } catch (_) {}
+    if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    if (ac) ac.close().catch(() => {});
   }
 }
+// Fast way: read only the frames each clip needs, add the caption and write the clip, without playing it.
+// Uses Mediabunny and the computer's own video chip. If it can't, recordSegments does it in real time.
+let MB = null, slowOnly = false;
+async function cutSegments(segs, onProgress, signal){
+  if (!window.VideoEncoder || !window.VideoDecoder || !S.videoFile) throw new Error('no fast mode here');
+  let beat = performance.now(), guard, output, input, over = false;
+  const check = () => { if (over || signal.aborted) throw new DOMException('cancelled', 'AbortError'); beat = performance.now(); };
+  const watch = new Promise((_, no) => { guard = setInterval(() => { if (signal.aborted) no(new DOMException('cancelled', 'AbortError')); else if (performance.now() - beat > 20000) no(new Error('it stopped')); }, 100); });
+  const work = (async () => {
+    MB = MB || await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
+    check();
+    input = new MB.Input({ source: new MB.BlobSource(S.videoFile), formats: MB.ALL_FORMATS });
+    const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
+    if (!vt || !await vt.canDecode()) throw new Error('this video type needs the slower way');
+    check();
+    const vw = player.videoWidth || await vt.getDisplayWidth(), vh = player.videoHeight || await vt.getDisplayHeight();
+    const W = Math.min(1280, vw) & ~1, H = Math.round(W * vh / vw / 2) * 2, bitrate = 3_000_000;
+    if (!await MB.canEncodeVideo('avc', { width: W, height: H, bitrate })) throw new Error('this computer needs the slower way');
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d', { alpha: false });
+    output = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new MB.BufferTarget() });
+    const vs = new MB.CanvasSource(cv, { codec: 'avc', bitrate, keyFrameInterval: 2 }); output.addVideoTrack(vs);
+    let as = null, sound = at && await at.canDecode() ? new MB.AudioBufferSink(at) : null;
+    if (sound) {
+      const numberOfChannels = await at.getNumberOfChannels(), sampleRate = await at.getSampleRate(), codec = await MB.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels, sampleRate, bitrate: 128000 });
+      if (codec) { as = new MB.AudioBufferSource({ codec, bitrate: 128000 }); output.addAudioTrack(as); } else sound = null;
+    }
+    await output.start();
+    const frames = new MB.CanvasSink(vt, { width: W, height: H, fit: 'fill', poolSize: 2 });
+    const total = segs.reduce((a, x) => a + x.end - x.start, 0) || 1; let base = 0;
+    for (const seg of segs) {
+      const len = seg.end - seg.start;
+      const video = async () => {
+        let any = false;
+        for await (const f of frames.canvases(seg.start, seg.end)) {
+          check(); any = true;
+          const from = Math.max(f.timestamp, seg.start) - seg.start, to = Math.min(f.timestamp + (f.duration || 1/30), seg.end) - seg.start;
+          if (to <= from) continue;
+          ctx.drawImage(f.canvas, 0, 0, W, H); if (seg.showCaption && seg.caption) drawCaption(ctx, W, H, seg.caption);
+          await vs.add(base + from, to - from); onProgress((base + from) / total);
+        }
+        if (!any) throw new Error('no picture found at that time');
+      };
+      const audio = async () => {
+        if (!as) return;
+        let done = 0, rate = 0, ch = 0;
+        const blank = async s => { const n = Math.round(s * rate); if (n > 0) { await as.add(new AudioBuffer({ length: n, sampleRate: rate, numberOfChannels: ch })); done += n / rate; } };
+        for await (const { buffer: b, timestamp: t } of sound.buffers(seg.start, seg.end)) {
+          check(); rate = b.sampleRate; ch = b.numberOfChannels;
+          if (t - seg.start - done > .02) await blank(t - seg.start - done);
+          const x = Math.max(0, Math.round((seg.start + done - t) * rate)), y = Math.min(b.length, Math.round((seg.end - t) * rate));
+          if (y <= x) continue;
+          let part = b;
+          if (x > 0 || y < b.length) { part = new AudioBuffer({ length: y - x, sampleRate: rate, numberOfChannels: ch }); for (let c = 0; c < ch; c++) part.copyToChannel(b.getChannelData(c).subarray(x, y), c); }
+          await as.add(part); done += part.length / rate;
+        }
+        if (rate) await blank(len - done);
+      };
+      await Promise.all([video(), audio()]);
+      base += len;
+    }
+    check(); await output.finalize();
+    const blob = new Blob([output.target.buffer], { type: 'video/mp4' });
+    if (blob.size < 2000) throw new Error('the clip came out empty');
+    return blob;
+  })();
+  work.catch(() => {});
+  try { return await Promise.race([work, watch]); }
+  finally { over = true; clearInterval(guard); if (output && output.state !== 'finalized') output.cancel().catch(() => {}); if (input && input.dispose) try { input.dispose(); } catch (_) {} }
+}
+async function runExport(target, segs, label){
+  const ctrl = new AbortController();
+  S.exporting = { target, ctrl, bar: null }; S.exportError = '';
+  player.pause(); renderClips();
+  const tell = m => exportMsg(`${label}${m} Keep this tab open.`);
+  const bar = p => { if (S.exporting && S.exporting.bar) S.exporting.bar.style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + '%'; };
+  try {
+    if (!slowOnly) {
+      exportMsg(label);
+      try { return await cutSegments(segs, bar, ctrl.signal); }
+      catch (e) { if (ctrl.signal.aborted) { S.exportError = 'cancelled'; return null; } console.warn('Fast clip failed, using real time:', e); slowOnly = true; }
+    }
+    for (let go = 1; ; go++) {
+      tell(go > 1 ? ' It got stuck, so I’m trying again.' : ' This browser can’t use the fast way, so it takes as long as the clips.');
+      try { return await recordSegments(segs, bar, ctrl.signal); }
+      catch (e) { if (e.name === 'AbortError' && ctrl.signal.aborted) { S.exportError = 'cancelled'; return null; } if (go > 1) { S.exportError = e.message || 'something went wrong'; return null; } }
+    }
+  } finally { S.exporting = null; }
+}
+const EXTRA = ' If it keeps happening, turn off video speed or download extensions for this page, or try an Incognito window with your saved video.';
 async function makeClip(c){
   if (S.exporting) return;
-  const blob = await runExport(c, [c]);
-  if (blob) { c.blob = blob; toast('Clip ready. Save it or share it.'); }
+  const blob = await runExport(c, [c], 'Making 1 video.');
+  if (blob) { c.blob = blob; saveClips([c]); exportMsg('Clip downloaded.'); }
+  else exportMsg(S.exportError === 'cancelled' ? 'Cancelled.' : `That clip could not be made: ${S.exportError}.${EXTRA}`, S.exportError !== 'cancelled');
   renderClips();
 }
 async function makeSelected(){
   if (S.exporting) return;
-  const todo = S.clips.filter(c => S.selClips.has(c.id) && inCat(c) && !c.blob);
+  const todo = S.clips.filter(c => S.selClips.has(c.id) && inCat(c) && !c.blob), bad = [];
   let made = 0;
   for (const c of todo) {
-    const blob = await runExport(c, [c]);
-    if (!blob) break;
-    c.blob = blob; made++; renderClips();
+    const blob = await runExport(c, [c], `Making video ${made + bad.length + 1} of ${todo.length}.`);
+    if (blob) { c.blob = blob; made++; }
+    else if (S.exportError === 'cancelled') { renderClips(); exportMsg(`Cancelled. ${made} ${made === 1 ? 'video is' : 'videos are'} ready.`); return; }
+    else bad.push([S.clips.indexOf(c) + 1, S.exportError]); // carry on with the others
+    renderClips();
   }
-  renderClips();
-  if (made === todo.length) toast(`${made} ${made === 1 ? 'video' : 'videos'} ready. Press Share or Save.`);
+  exportMsg(bad.length ? `${made} of ${todo.length} videos ready. Clip ${bad.map(b => b[0]).join(', ')} could not be made: ${bad[0][1]}. Press Save to keep the ones that worked, or Download to try again.${EXTRA}`
+    : `${made} ready.`, bad.length);
+  const all = S.clips.filter(c => S.selClips.has(c.id) && inCat(c) && c.blob);
+  if (!bad.length && all.length) { await saveClips(all); if (all.length === 1) exportMsg('Clip downloaded.'); }
 }
 async function makeReel(sel, key){
   if (S.exporting || sel.length < 2) return;
-  const blob = await runExport('reel', sel);
-  if (blob) { S.reel = blob; S.reelKey = key; toast('Highlight video ready.'); }
+  const blob = await runExport('reel', sel, `Making one video from ${sel.length} clips.`);
+  if (blob) { S.reel = blob; S.reelKey = key; download(blob, `highlights-${stamp()}.${extFor(blob.type)}`); exportMsg('Your video has been downloaded.'); }
+  else exportMsg(S.exportError === 'cancelled' ? 'Cancelled.' : `The video could not be made: ${S.exportError}.${EXTRA}`, S.exportError !== 'cancelled');
   renderClips();
 }
 
