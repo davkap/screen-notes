@@ -222,6 +222,24 @@ dialog::backdrop{background:rgba(10,14,20,.45)}
 body.pip{padding:0;background:var(--surface)}
 body.pip .float-wrap{padding:12px;border:0}
 body.pip .float-head{display:flex}
+
+/* Film room: categories, playlist order, notes from a voice memo */
+.cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
+.catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
+.cat-label{font-size:13px;font-weight:500;color:var(--muted);margin-bottom:5px}
+.clip-group{font:600 18px var(--sans);margin-top:8px}
+.clip-tags b{color:var(--ink);font-weight:600}.n-said{display:block;font-size:13px;color:var(--muted)}
+.own-sub{display:flex;gap:6px}.own-sub input{width:170px}
+.said-bar{padding:10px 16px;border-bottom:1px solid var(--line);font-size:14px;display:grid;gap:8px;justify-items:start}
+.cats button{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:500 13px var(--sans);padding:5px 10px;border-radius:6px;cursor:pointer}
+.cats button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.clip-tags{font-size:13px;color:var(--accent);font-weight:500}
+.clip.playing{outline:3px solid var(--accent)}.clip.drag{opacity:.5}
+.grip{touch-action:none;cursor:grab}
+.now{padding:12px 16px;display:grid;gap:4px}.now strong{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.paste{padding:10px 16px;border-bottom:1px solid var(--line)}.paste summary{cursor:pointer;font-weight:500}
+.paste textarea{width:100%;margin:10px 0 6px;font:16px var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;resize:vertical}
+@media (max-width:700px){.stage,.composer,.review-composer>div{grid-template-columns:minmax(0,1fr)}.inrow,.field{flex-wrap:wrap}.clip{grid-template-columns:auto auto minmax(0,1fr)!important}.clip-btns{grid-column:1/-1;justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -252,7 +270,7 @@ body.pip .float-head{display:flex}
         <strong>My phone's screen</strong><span>Your phone records with its own screen recorder. This page keeps the clock and your notes.</span></label>
     </div>
     <div class="opts" id="screen-opts">
-      <label><input type="checkbox" id="opt-mic" checked> Record my microphone too</label>
+      <label><input type="checkbox" id="opt-mic" checked> Include my voice in the video (voice notes work either way)</label>
     </div>
     <p class="file-warn" id="file-warn" hidden>You opened Screen Notes as a file, so Chrome asks for the microphone each time voice notes restart. Open it from a web address to make Chrome remember your answer. Keeping Screen Notes in its own window, not a tab next to the film, also helps.</p>
     <div class="start-row">
@@ -335,6 +353,7 @@ body.pip .float-head{display:flex}
         </div>
       </div>
       <video id="player" class="player" controls playsinline hidden></video>
+      <div class="panel now" id="now" aria-live="polite" hidden></div>
 
       <div class="toolbar playbar" id="playbar" hidden>
         <button class="btn" id="btn-back" type="button">−5s <kbd data-k="back"></kbd></button>
@@ -367,6 +386,9 @@ body.pip .float-head{display:flex}
           <div class="field grow"><label for="clip-caption">Caption on the clip</label>
             <input id="clip-caption" class="tinput wide" placeholder="e.g. #12 close out with high hands"></div>
         </div>
+        <div><div class="cat-label">Category</div><div class="cats" id="clip-main" role="group" aria-label="Category for this clip"></div></div>
+        <div><div class="cat-label">Subcategories</div><div class="cats" id="clip-tags" role="group" aria-label="Subcategories for this clip"></div></div>
+        <div class="own-sub"><input class="tinput" id="own-sub" maxlength="30" placeholder="New subcategory" aria-label="New subcategory"><button class="btn sm" id="btn-own-sub" type="button">Add</button><button class="btn sm" id="btn-own-del" type="button" hidden>Remove one I added</button></div>
         <div class="clip-actions">
           <label><input type="checkbox" id="clip-showcap" checked> Show caption on the video</label>
           <span class="len" id="clip-len"></span>
@@ -378,12 +400,17 @@ body.pip .float-head{display:flex}
         <div class="selbar" id="clip-selbar" hidden>
           <label><input type="checkbox" id="clip-selall"> <span id="clip-selall-label">Select all</span></label>
           <span id="clip-filter-note"></span>
+          <span class="spacer"></span>
+          <button class="btn sm" id="btn-by-cat" type="button">Group by category</button>
+          <button class="btn sm" id="btn-by-time" type="button">Order by time</button>
         </div>
+        <div class="catbox" id="clip-cats" role="group" aria-label="Show one category"></div>
         <ul class="clips" id="clips"></ul>
         <div class="reel-row" id="reel-row" hidden>
           <span class="muted" id="reel-info"></span>
           <span class="spacer"></span>
-          <button class="btn primary" id="btn-share-sel" type="button">Share</button>
+          <button class="btn primary" id="btn-play-row" type="button">Play in a row</button>
+          <button class="btn" id="btn-share-sel" type="button">Share</button>
           <button class="btn" id="btn-save-sel" type="button">Save</button>
           <button class="btn" id="btn-reel" type="button">Make one video</button>
           <span id="reel-out" class="toolbar"></span>
@@ -412,6 +439,12 @@ body.pip .float-head{display:flex}
         <input type="search" id="search" placeholder="Search notes" aria-label="Search notes">
         <kbd data-k="search"></kbd>
       </div>
+      <details class="paste" id="paste-box"><summary>Add notes from a voice memo</summary>
+        <textarea id="paste" rows="5" aria-label="Notes with timestamps" placeholder="at 330 good offence, great space off screen&#10;at 512 slob, late on the switch"></textarea>
+        <button class="btn sm primary" id="btn-paste" type="button">Add notes</button>
+      </details>
+      <div class="said-bar" id="said-bar" hidden><span id="said-text"></span><button class="btn sm" id="btn-said" type="button"></button></div>
+      <div class="catbox" id="note-cats" role="group" aria-label="Show one category"></div>
       <div class="selbar notes-sel" id="note-selbar" hidden>
         <label><input type="checkbox" id="note-selall"> <span id="note-selall-label">Select all shown</span></label>
         <span class="spacer"></span>
@@ -468,9 +501,89 @@ const S = {
   recorder: null, chunks: [], streams: [], ac: null, mime: '',
   videoUrl: null, videoName: '', videoBlob: null, savedVideo: true, savedNotes: true,
   pip: null, editingClip: null, previewEnd: null, exporting: null, reel: null, reelKey: '',
-  selNotes: new Set(), selClips: new Set()
+  selNotes: new Set(), selClips: new Set(), cat: '', sub: '', queue: null, playingId: null
 };
 let nextId = 1;
+
+/* ---------- categories ---------- */
+const MAINS = ['Good offence', 'Bad offence', 'Good defence', 'Bad defence', 'Good transition', 'Bad transition', 'Unsorted'];
+const SUBS = [
+  ['Screen', /screen|pick (and|&|n) |pick-and|hand.?off|\bdho\b/i], ['Zone', /\bzone\b|\b(2-3|3-2|1-3-1|1-2-2)\b/i],
+  ['SLOB', /\bslobs?\b|side ?line/i], ['BLOB', /\bblobs?\b|base ?line (out|inbound|oob)/i],
+  ['Press', /\bpress\b|full.?court/i], ['Rebound', /rebound|box(ed|ing)? ?out/i]
+];
+let OWN = loadPref('screen-notes-subs', []);
+if (!Array.isArray(OWN)) OWN = [];
+OWN = OWN.filter(x => typeof x === 'string');
+function subNames(){ return [...SUBS.map(c => c[0]), ...OWN]; }
+function addSub(name){
+  name = String(name).trim().slice(0, 30);
+  const have = [...MAINS, ...subNames()].find(n => n.toLowerCase() === name.toLowerCase());
+  if (have) return MAINS.includes(have) ? '' : have;
+  if (!name) return '';
+  OWN.push(name); savePref('screen-notes-subs', OWN); return name;
+}
+function tagsFor(text){
+  const low = text.toLowerCase();
+  const own = OWN.filter(n => new RegExp('(^|[^a-z0-9])' + n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])').test(low));
+  return [...SUBS.filter(c => c[1].test(text)).map(c => c[0]), ...own];
+}
+const GOOD = 'good|great|nice|excellent|perfect|solid|strong|smart', BAD = 'bad|poor|terrible|awful|sloppy|lazy|weak|slow|late|missed|blown|lost|turnover|turned it over';
+function mainFor(text){
+  const SIDE = '(offen[cs]\\w*|defen[cs]\\w*|tran(?:s|sition)?|train|fast ?break)\\b';
+  const near = text.match(new RegExp(`\\b(?:(${GOOD})|(${BAD}))[\\s,]+${SIDE}`, 'i'));
+  const kind = w => /^off/i.test(w) ? 'offence' : /^def/i.test(w) ? 'defence' : 'transition';
+  if (near) return (near[1] ? 'Good ' : 'Bad ') + kind(near[3]);
+  const side = /\btran(s|sition)?\b|fast ?break|outlet/i.test(text) ? 'transition'
+    : /defen[cs]|close ?-?out|help side|\bsteal|deflect|\bcontest/i.test(text) ? 'defence'
+    : /offen[cs]|lay ?-?up|\blay\b|dump ?-?off|\bshot|\bthree\b|spacing|\bcut\b|\bdrive/i.test(text) ? 'offence' : '';
+  const q = text.match(new RegExp(`\\b(?:(${GOOD})|(${BAD}))\\b`, 'i'));
+  return side && q ? (q[1] ? 'Good ' : 'Bad ') + side : 'Unsorted';
+}
+function mainCat(c){ return MAINS.indexOf(c.main); }
+function groupOrder(a, b){ const f = c => { const i = subNames().findIndex(n => c.tags.includes(n)); return i < 0 ? 999 : i; }; return mainCat(a) - mainCat(b) || f(a) - f(b) || a.start - b.start; }
+function inCat(x){ return (!S.cat || x.main === S.cat) && (!S.sub || x.tags.includes(S.sub)); }
+function noteCats(n){ return { main: mainFor(n.text), tags: tagsFor(n.text) }; }
+function paintCats(sel, items){
+  const box = $(sel); box.textContent = '';
+  if (!items.length) return;
+  const row = (key, names, list, has, all) => {
+    const div = document.createElement('div'); div.className = 'cats';
+    [['', all, list.length], ...names.map(n => [n, n, list.filter(x => has(x, n)).length])].forEach(([id, label, n]) => {
+      if (!n && id !== S[key]) return;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = `${label} ${n}`; b.setAttribute('aria-pressed', S[key] === id);
+      b.onclick = () => { S[key] = id; if (key === 'cat') S.sub = ''; renderNotesList(); renderClips(); };
+      div.append(b);
+    });
+    if (div.children.length > 1) box.append(div);
+  };
+  row('cat', MAINS, items, (x, n) => x.main === n, 'All');
+  row('sub', subNames(), items.filter(x => !S.cat || x.main === S.cat), (x, n) => x.tags.includes(n), 'Any subcategory');
+}
+// "330" is 3:30 and "10230" is 1:02:30
+function spokenTime(t){
+  let p;
+  if (t.includes(':')) p = t.split(':'); else { p = []; while (t.length > 2) { p.unshift(t.slice(-2)); t = t.slice(0, -2); } p.unshift(t); }
+  p = p.map(Number);
+  return p.slice(1).some(n => n > 59) ? null : p.reduce((a, b) => a*60 + b, 0);
+}
+function tidyTimes(text){
+  return text.replace(/\b(\d{1,2}) minutes?(?:,? and)? (\d{1,2})(?: seconds?)?\b/gi, (_, m, x) => `${m}:${x.padStart(2, '0')}`)
+    .replace(/\bat (\d{1,2}) minutes?\b(?! left| to go)/gi, 'at $1:00').replace(/\bat (\d{1,2}) seconds?\b(?! left| to go)/gi, (_, x) => 'at 0:' + x.padStart(2, '0'))
+    .replace(/\bat (\d{1,2}) (\d{2})(?: (\d{2}))?(?![\d:-])/gi, (_, a, b, c) => 'at ' + [a, b, c].filter(Boolean).join(':'));
+}
+// a time said at the start of a note, like "at 330 good offence"
+function leadTime(text){
+  const m = tidyTimes(text).match(/^\s*(?:(?:okay|ok|so|and)[\s,]+)?(?:at[\s,]+)?(\d{1,2}(?::\d{2}){1,2}|\d{3,6})(?![\d:-])[\s,.:–-]*/i);
+  const said = m && spokenTime(m[1]);
+  return m && said != null ? { said, text: tidyTimes(text).slice(m[0].length).trim() } : { text };
+}
+function parseSpoken(text){
+  text = tidyTimes(text);
+  const hits = [...text.matchAll(/(?:^[ \t]*\[?(?:at[ \t]+)?|\bat[ \t]+)(\d{1,2}(?::\d{2}){1,2}|\d{3,6})\]?(?![\d:])/gim)].filter(m => spokenTime(m[1]) != null);
+  return hits.map((m, i) => ({ t: spokenTime(m[1]),
+    text: text.slice(m.index + m[0].length, hits[i+1] ? hits[i+1].index : undefined).trim().replace(/^[\s,.:–-]+/, '').replace(/[\s,]+(and|then)?[\s,]*$/i, '') })).filter(n => n.text);
+}
 
 /* ---------- storage-safe prefs ---------- */
 function loadPref(key, fallback){ try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (_) { return fallback; } }
@@ -815,7 +928,7 @@ function makeComposer(mount, getTime, onSave, hooks = {}){
 
 const player = $('#player');
 const liveComposer = makeComposer($('#live-composer'), elapsed, addNote);
-const reviewComposer = makeComposer($('#review-composer'), () => player.currentTime || 0, n => { addNote(n); renderReview(); }, {
+const reviewComposer = makeComposer($('#review-composer'), () => player.currentTime || 0, n => { addNote(n, 'review'); renderReview(); }, {
   onStart(){ if ($('#opt-autopause').checked && S.videoUrl && !player.paused) { player.pause(); S.typingPaused = true; } },
   onEnd(){ if (S.typingPaused) { S.typingPaused = false; player.play().catch(() => {}); } }
 });
@@ -830,11 +943,35 @@ const reviewComposer = makeComposer($('#review-composer'), () => player.currentT
 }
 reviewComposer.input.placeholder = 'Add a note at the current video time';
 
-function addNote({ t, text }){
-  S.notes.push({ id: nextId++, t: Math.round(t*10)/10, text });
+// In Review the video on screen is the film, so a time you say is that time in it.
+// While recording, a said time is kept beside the moment you spoke, because rewinding makes the two differ.
+function addNote({ t, text }, source){
+  const r = leadTime(text), last = S.notes[S.notes.length - 1];
   S.savedNotes = false;
+  if (r.said == null && last && last.waiting) { last.text = r.text; delete last.waiting; renderLive(); return; }
+  if (last && last.waiting) { last.text = 'No note'; delete last.waiting; }
+  const n = { id: nextId++, t: Math.round(t*10)/10, text: r.text };
+  if (r.said != null) {
+    if (source === 'review' && r.said <= duration()) n.t = r.said;
+    else { n.said = r.said; n.spoke = n.t; }
+    if (!r.text) { n.waiting = true; n.text = '…'; }
+  }
+  S.notes.push(n);
   renderLive();
 }
+function usingSaid(){ const l = S.notes.filter(n => n.said != null); return l.length > 0 && l.every(n => n.t === n.said); }
+function paintSaid(){
+  const l = S.notes.filter(n => n.said != null), on = usingSaid();
+  $('#said-bar').hidden = !l.length;
+  $('#said-text').textContent = on ? 'Notes are placed at the times you said.' : 'Notes are placed at the moment you spoke.';
+  $('#btn-said').textContent = on ? 'Use when I spoke' : 'Use the times I said';
+}
+$('#btn-said').onclick = () => {
+  const on = usingSaid(), l = S.notes.filter(n => n.said != null);
+  if (!on && l.some(n => n.said > duration())) toast('Some times you said are past the end of this video. Check you loaded the full film.');
+  l.forEach(n => n.t = on ? n.spoke : n.said);
+  S.savedNotes = false; renderNotesList();
+};
 
 /* ---------- recording ---------- */
 $('#btn-start').onclick = async () => {
@@ -1038,11 +1175,13 @@ function renderNotesList(){
   const list = $('#review-notes');
   list.textContent = '';
   const all = sorted();
-  const ns = q ? all.filter(n => n.text.toLowerCase().includes(q.toLowerCase())) : all;
-  $('#review-count').textContent = q ? `${ns.length} of ${all.length}` : `${all.length} ${all.length === 1 ? 'note' : 'notes'}`;
+  paintSaid();
+  paintCats('#note-cats', all.map(noteCats));
+  const ns = all.filter(n => (!q || n.text.toLowerCase().includes(q.toLowerCase())) && inCat(noteCats(n)));
+  $('#review-count').textContent = q || S.cat || S.sub ? `${ns.length} of ${all.length}` : `${all.length} ${all.length === 1 ? 'note' : 'notes'}`;
   if (!ns.length) {
     const li = document.createElement('li'); li.className = 'empty';
-    li.textContent = all.length ? `No notes match “${q}”.` : 'No notes yet. Load a notes file, or add notes while the video plays.';
+    li.textContent = all.length ? (q ? `No notes match “${q}”.` : 'No notes in this category.') : 'No notes yet. Load a notes file, or add notes while the video plays.';
     list.append(li);
   }
   ns.forEach(n => list.append(noteItem(n, q, has)));
@@ -1075,7 +1214,7 @@ $('#btn-clips-from-notes').onclick = () => {
     const end = Math.min(duration(), Math.round((n.t - SET.lead + SET.len)*10)/10);
     if (end - start < 0.5) return;
     let c = S.clips.find(c => c.start === start && c.caption === n.text);
-    if (!c) { c = { id: nextId++, start, end, caption: n.text, showCaption: true, blob: null }; S.clips.push(c); made++; }
+    if (!c) { c = { id: nextId++, start, end, caption: n.text, ...noteCats(n), showCaption: true, blob: null }; S.clips.push(c); made++; }
     S.selClips.add(c.id);
   });
   S.selNotes.clear(); S.savedNotes = false;
@@ -1109,6 +1248,7 @@ function noteItem(n, q, inReview){
   const jump = document.createElement('button'); jump.className = 'n-jump'; jump.type = 'button';
   const time = document.createElement('span'); time.className = 'n-time'; time.textContent = fmt(n.t);
   const text = document.createElement('span'); text.className = 'n-text'; highlight(text, n.text, q);
+  if (n.said != null) { const sd = document.createElement('span'); sd.className = 'n-said'; sd.textContent = n.t === n.said ? `Spoken at ${fmt(n.spoke)}` : `You said ${fmt(n.said)}`; text.append(sd); }
   jump.append(time, text);
   if (inReview) jump.onclick = () => { seekTo(n.t); playNow(); };
   else if (S.mode === 'idle') jump.onclick = () => toast('Load the video to jump to this moment.');
@@ -1149,11 +1289,15 @@ function markActive(){
 }
 player.addEventListener('timeupdate', () => {
   markActive();
-  if (S.previewEnd != null && player.currentTime >= S.previewEnd) { player.pause(); S.previewEnd = null; }
+  if (S.previewEnd != null && player.currentTime >= S.previewEnd) {
+    S.previewEnd = null;
+    if (S.queue && S.queue.length) nextInQueue(); else { player.pause(); stopQueue(); }
+  }
 });
+player.addEventListener('ended', () => { if (S.queue && S.queue.length) nextInQueue(); else stopQueue(); });
 player.addEventListener('seeked', markActive);
 player.addEventListener('seeking', () => {
-  if (S.previewEnd != null && (player.currentTime < S.previewStart - 0.5 || player.currentTime > S.previewEnd)) S.previewEnd = null;
+  if (S.previewEnd != null && (player.currentTime < S.previewStart - 0.5 || player.currentTime > S.previewEnd)) { S.previewEnd = null; stopQueue(); }
 });
 player.addEventListener('play', () => $('#btn-play').firstChild.textContent = 'Pause ');
 player.addEventListener('pause', () => $('#btn-play').firstChild.textContent = 'Play ');
@@ -1166,9 +1310,34 @@ $('#search').addEventListener('input', () => { renderNotesList(); renderClips();
 $('#search').addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#search').value) { $('#search').value = ''; renderNotesList(); renderClips(); } else $('#search').blur(); } });
 
 /* ---------- clips ---------- */
-const draft = { start: null, end: null };
+const draft = { start: null, end: null, tags: null, main: null };
 function duration(){ return isFinite(player.duration) ? player.duration : Infinity; }
+function paintDraftTags(){
+  const cap = $('#clip-caption').value.trim(), main = draft.main || (cap ? mainFor(cap) : ''), on = draft.tags || (cap ? tagsFor(cap) : []);
+  const fill = (sel, names, isOn, pick) => { const box = $(sel); box.textContent = ''; names.forEach(n => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', isOn(n));
+    b.onclick = () => { pick(n); paintDraftTags(); }; box.append(b);
+  }); };
+  fill('#clip-main', MAINS, n => n === main, n => draft.main = n);
+  fill('#clip-tags', subNames(), n => on.includes(n), n => draft.tags = on.includes(n) ? on.filter(x => x !== n) : [...on, n]);
+  $('#btn-own-del').hidden = !OWN.length;
+}
+$('#btn-own-sub').onclick = () => {
+  const cap = $('#clip-caption').value.trim(), was = draft.tags || (cap ? tagsFor(cap) : []), n = addSub($('#own-sub').value);
+  if (!n) { toast('Type a new name for the subcategory.'); return; }
+  draft.tags = [...new Set([...was, n])]; $('#own-sub').value = ''; paintDraftTags(); renderNotesList();
+};
+$('#own-sub').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#btn-own-sub').click(); } });
+$('#btn-own-del').onclick = () => {
+  const typed = $('#own-sub').value.trim().toLowerCase(), n = OWN.find(x => x.toLowerCase() === typed);
+  if (!n) { toast(`Type the name to remove: ${OWN.join(', ')}`); $('#own-sub').focus(); return; }
+  OWN = OWN.filter(x => x !== n); savePref('screen-notes-subs', OWN);
+  S.clips.forEach(c => c.tags = c.tags.filter(x => x !== n)); if (draft.tags) draft.tags = draft.tags.filter(x => x !== n);
+  if (S.sub === n) S.sub = ''; $('#own-sub').value = ''; S.savedNotes = false; paintDraftTags(); renderNotesList(); renderClips();
+};
+$('#clip-caption').addEventListener('input', paintDraftTags);
 function paintDraft(){
+  paintDraftTags();
   $('#clip-start').value = draft.start == null ? '' : fmtTenth(draft.start);
   $('#clip-end').value = draft.end == null ? '' : fmtTenth(draft.end);
   const ok = draft.start != null && draft.end != null && draft.end > draft.start;
@@ -1196,7 +1365,7 @@ $('#clip-end').addEventListener('change', () => { const t = parseTime($('#clip-e
 function clipFromNote(n){
   draft.start = Math.max(0, Math.round((n.t - SET.lead)*10)/10);
   draft.end = Math.min(duration(), Math.round((n.t - SET.lead + SET.len)*10)/10);
-  $('#clip-caption').value = n.text;
+  $('#clip-caption').value = n.text; Object.assign(draft, noteCats(n));
   cancelEdit(false);
   paintDraft();
   player.currentTime = draft.start;
@@ -1207,7 +1376,7 @@ function cancelEdit(repaint = true){
   S.editingClip = null;
   $('#btn-clip-add').firstChild.textContent = 'Add clip ';
   $('#btn-clip-cancel').hidden = true;
-  if (repaint) { draft.start = draft.end = null; $('#clip-caption').value = ''; paintDraft(); }
+  if (repaint) { draft.start = draft.end = draft.tags = draft.main = null; $('#clip-caption').value = ''; paintDraft(); }
 }
 $('#btn-clip-cancel').onclick = () => cancelEdit();
 function addClipFromEditor(){
@@ -1215,6 +1384,7 @@ function addClipFromEditor(){
     toast('Set a start and an end first.'); return;
   }
   const data = { start: draft.start, end: draft.end, caption: $('#clip-caption').value.trim(), showCaption: $('#clip-showcap').checked };
+  data.tags = draft.tags || tagsFor(data.caption); data.main = draft.main || mainFor(data.caption);
   if (S.editingClip) {
     Object.assign(S.editingClip, data, { blob: null });
     toast('Clip updated');
@@ -1229,26 +1399,80 @@ function addClipFromEditor(){
 $('#btn-clip-add').onclick = addClipFromEditor;
 $('#btn-clip-preview').onclick = () => {
   if (draft.start == null || draft.end == null) { toast('Set a start and an end first.'); return; }
-  playRange(draft.start, draft.end);
+  stopQueue(); playRange(draft.start, draft.end);
+};
+function playQueue(ids){ S.queue = ids; nextInQueue(); }
+function nextInQueue(){
+  const id = S.queue && S.queue.shift(), c = S.clips.find(c => c.id === id);
+  if (c) startClip(c); else if (S.queue && S.queue.length) nextInQueue(); else { S.queue = null; S.playingId = null; markPlaying(); }
+}
+function startClip(c){ S.playingId = c.id; playRange(c.start, c.end); markPlaying(c); }
+function markPlaying(c){
+  document.querySelectorAll('#clips .clip').forEach(li => li.classList.toggle('playing', li.dataset.id === String(S.playingId)));
+  $('#btn-play-row').textContent = S.queue ? 'Stop' : 'Play in a row';
+  if (!c) return;
+  const box = $('#now'); box.hidden = false; box.textContent = '';
+  const a = document.createElement('strong'); a.textContent = c.caption || 'Untitled clip';
+  const b = document.createElement('span'); b.className = 'muted'; b.textContent = `${[c.main, ...c.tags].join(', ')} · ${fmt(c.start)} to ${fmt(c.end)}${S.queue && S.queue.length ? ` · ${S.queue.length} more to play` : ''}`;
+  box.append(a, b);
+}
+function stopQueue(){ if (S.queue || S.playingId) { S.queue = null; S.playingId = null; markPlaying(); } }
+$('#btn-play-row').onclick = () => {
+  if (S.queue) { S.previewEnd = null; stopQueue(); player.pause(); return; }
+  const l = S.clips.filter(c => S.selClips.has(c.id) && inCat(c));
+  playQueue(l.map(c => c.id)); player.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+function reorder(fn){ fn(); S.reel = null; S.savedNotes = false; renderClips(); }
+function moveClip(id, toId, after){ reorder(() => {
+  const c = S.clips.find(c => c.id === id); S.clips.splice(S.clips.indexOf(c), 1);
+  S.clips.splice(S.clips.findIndex(c => c.id === toId) + (after ? 1 : 0), 0, c);
+}); }
+function sortClips(fn, label){ const was = [...S.clips]; reorder(() => S.clips.sort(fn)); toast(label, () => reorder(() => { S.clips = was.filter(c => S.clips.includes(c)).concat(S.clips.filter(c => !was.includes(c))); })); }
+$('#btn-by-cat').onclick = () => sortClips(groupOrder, 'Grouped by category');
+$('#btn-by-time').onclick = () => sortClips((a, b) => a.start - b.start, 'Ordered by time');
+$('#clips').addEventListener('pointerdown', e => {
+  if (!e.target.closest('.grip')) return;
+  e.preventDefault(); const r = e.target.closest('.clip'); r.classList.add('drag');
+  const mv = v => {
+    if (v.clientY < 60) scrollBy(0, -12); if (v.clientY > innerHeight - 60) scrollBy(0, 12);
+    const o = document.elementFromPoint(v.clientX, v.clientY)?.closest('#clips .clip');
+    if (o && o !== r) { const b = o.getBoundingClientRect(); v.clientY > b.top + b.height/2 ? o.after(r) : o.before(r); }
+  };
+  const up = () => {
+    ['pointerup', 'pointercancel'].forEach(k => removeEventListener(k, up)); removeEventListener('pointermove', mv); r.classList.remove('drag');
+    const all = [...document.querySelectorAll('#clips .clip')], i = all.indexOf(r), p = all[i-1], n = all[i+1], o = p || n;
+    if (o) moveClip(Number(r.dataset.id), Number(o.dataset.id), !!p);
+  };
+  addEventListener('pointermove', mv); ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, up));
+});
+$('#btn-paste').onclick = () => {
+  const ns = parseSpoken($('#paste').value);
+  if (!ns.length) { toast('No times found. Start each note with a time, like "at 330".'); return; }
+  ns.forEach(n => S.notes.push({ id: nextId++, t: n.t, text: n.text })); S.savedNotes = false; $('#paste').value = ''; $('#paste-box').open = false; renderNotesList();
+  toast(`Added ${ns.length} ${ns.length === 1 ? 'note' : 'notes'}`);
 };
 function playRange(a, b){ player.currentTime = a; S.previewStart = a; S.previewEnd = b; playNow(); }
 // Start playback; if the browser interrupts play() during a seek, try again once the seek finishes.
 function playNow(){
   player.play().catch(() => { player.addEventListener('seeked', () => player.play().catch(() => {}), { once: true }); });
 }
-function seekTo(t){ S.previewEnd = null; S.typingPaused = false; player.currentTime = t; }
+function seekTo(t){ S.previewEnd = null; stopQueue(); S.typingPaused = false; player.currentTime = t; }
 
 function clipName(c){ const i = S.clips.indexOf(c) + 1; return `clip-${String(i).padStart(2,'0')}-${slug(c.caption)}`; }
 function renderClips(){
   const q = $('#search').value.trim().toLowerCase();
-  const shown = q ? S.clips.filter(c => c.caption.toLowerCase().includes(q)) : S.clips;
+  const shown = S.clips.filter(c => (!q || c.caption.toLowerCase().includes(q)) && inCat(c));
+  paintCats('#clip-cats', S.clips);
+  const runs = shown.filter((c, i) => !i || c.main !== shown[i-1].main).length, grouped = !S.cat && runs === new Set(shown.map(c => c.main)).size;
   const list = $('#clips'); list.textContent = '';
   // forget selections for clips that no longer exist
   [...S.selClips].forEach(id => { if (!S.clips.some(c => c.id === id)) S.selClips.delete(id); });
 
   shown.forEach(c => {
     const i = S.clips.indexOf(c);
-    const li = document.createElement('li'); li.className = 'clip' + (S.selClips.has(c.id) ? ' selected' : '');
+    const k0 = shown.indexOf(c);
+    if (grouped && (!k0 || shown[k0-1].main !== c.main)) { const h = document.createElement('li'); h.className = 'clip-group'; h.textContent = c.main; list.append(h); }
+    const li = document.createElement('li'); li.className = 'clip' + (S.selClips.has(c.id) ? ' selected' : '') + (S.playingId === c.id ? ' playing' : ''); li.dataset.id = c.id;
     const chk = document.createElement('input'); chk.type = 'checkbox'; chk.className = 'c-check';
     chk.checked = S.selClips.has(c.id); chk.setAttribute('aria-label', `Select clip ${i + 1}`);
     chk.onchange = () => { chk.checked ? S.selClips.add(c.id) : S.selClips.delete(c.id); renderClips(); };
@@ -1258,7 +1482,8 @@ function renderClips(){
     const meta = document.createElement('span'); meta.className = 'clip-meta';
     meta.textContent = `${fmtTenth(c.start)} → ${fmtTenth(c.end)} · ${(c.end - c.start).toFixed(0)}s${c.showCaption && c.caption ? '' : ' · no caption'}`;
     if (c.blob) { const d = document.createElement('span'); d.className = 'done'; d.textContent = ` · ready (${(c.blob.size/1048576).toFixed(1)} MB)`; meta.append(d); }
-    body.append(cap, meta);
+    const tg = document.createElement('span'); tg.className = 'clip-tags'; const mb = document.createElement('b'); mb.textContent = c.main; tg.append(mb, c.tags.length ? ' · ' + c.tags.join(', ') : '');
+    body.append(cap, tg, meta);
     const btns = document.createElement('div'); btns.className = 'clip-btns';
     const mk = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm ' + cls; b.textContent = label; b.onclick = fn; btns.append(b); return b; };
 
@@ -1268,9 +1493,13 @@ function renderClips(){
       meta.textContent = 'Making video… keep this tab open';
       mk('Cancel', () => S.exporting.ctrl.abort());
     } else {
-      mk('Play', () => playRange(c.start, c.end));
+      const k = shown.indexOf(c);
+      const up = mk('↑', () => moveClip(c.id, shown[k-1].id)), dn = mk('↓', () => moveClip(c.id, shown[k+1].id, true)), gr = mk('Drag', () => {}, 'grip');
+      up.disabled = !k; dn.disabled = k === shown.length - 1; up.setAttribute('aria-label', 'Move earlier'); dn.setAttribute('aria-label', 'Move later');
+      if (S.exporting) up.disabled = dn.disabled = gr.disabled = true;
+      mk('Play', () => { S.queue = null; startClip(c); });
       mk('Edit', () => {
-        S.editingClip = c; draft.start = c.start; draft.end = c.end;
+        S.editingClip = c; draft.start = c.start; draft.end = c.end; draft.tags = [...c.tags]; draft.main = c.main;
         $('#clip-caption').value = c.caption; $('#clip-showcap').checked = c.showCaption;
         $('#btn-clip-add').firstChild.textContent = 'Update clip ';
         $('#btn-clip-cancel').hidden = false;
@@ -1302,14 +1531,15 @@ function renderClips(){
   const allShownSel = shown.length > 0 && shown.every(c => S.selClips.has(c.id));
   $('#clip-selall').checked = allShownSel;
   $('#clip-selall').indeterminate = !allShownSel && shown.some(c => S.selClips.has(c.id));
-  $('#clip-selall-label').textContent = q ? `Select all ${shown.length} matching` : `Select all ${shown.length}`;
+  $('#clip-selall-label').textContent = q || S.cat || S.sub ? `Select all ${shown.length} matching` : `Select all ${shown.length}`;
   $('#clip-filter-note').textContent = q ? `Showing clips whose caption matches “${$('#search').value.trim()}”` : '';
 
-  const sel = S.clips.filter(c => S.selClips.has(c.id)).sort((a, b) => a.start - b.start);
+  const sel = S.clips.filter(c => S.selClips.has(c.id) && inCat(c));
+  $('#btn-play-row').disabled = !sel.length && !S.queue;
   const missing = sel.filter(c => !c.blob);
   const busy = !!S.exporting;
   const total = sel.reduce((a, c) => a + c.end - c.start, 0);
-  $('#reel-info').textContent = sel.length ? `${sel.length} selected · ${fmt(total)}` : 'Tick the clips you want to send';
+  $('#reel-info').textContent = sel.length ? `${sel.length} selected · ${fmt(total)}` : 'Tick the clips you want in the playlist';
 
   const shareBtn = $('#btn-share-sel'), saveBtn = $('#btn-save-sel'), reelBtn = $('#btn-reel');
   if (missing.length) {
@@ -1354,7 +1584,7 @@ function renderClips(){
 }
 $('#clip-selall').onchange = () => {
   const q = $('#search').value.trim().toLowerCase();
-  const shown = q ? S.clips.filter(c => c.caption.toLowerCase().includes(q)) : S.clips;
+  const shown = S.clips.filter(c => (!q || c.caption.toLowerCase().includes(q)) && inCat(c));
   shown.forEach(c => $('#clip-selall').checked ? S.selClips.add(c.id) : S.selClips.delete(c.id));
   renderClips();
 };
@@ -1464,7 +1694,7 @@ async function makeClip(c){
 }
 async function makeSelected(){
   if (S.exporting) return;
-  const todo = S.clips.filter(c => S.selClips.has(c.id) && !c.blob).sort((a, b) => a.start - b.start);
+  const todo = S.clips.filter(c => S.selClips.has(c.id) && inCat(c) && !c.blob);
   let made = 0;
   for (const c of todo) {
     const blob = await runExport(c, [c]);
@@ -1488,9 +1718,10 @@ $('#btn-save-video').onclick = () => {
 };
 $('#btn-save-notes').onclick = () => {
   const base = S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`;
-  const data = { app: 'screen-notes', version: 2, video: S.videoName || null, savedAt: new Date().toISOString(),
-                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text })),
-                 clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, showCaption: c.showCaption })) };
+  const data = { app: 'screen-notes', version: 4, video: S.videoName || null, savedAt: new Date().toISOString(),
+                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
+                 subcategories: OWN,
+                 clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, main: c.main, tags: c.tags, showCaption: c.showCaption })) };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${base}-notes.json`);
   S.savedNotes = true;
 };
@@ -1501,7 +1732,7 @@ $('#btn-copy-notes').onclick = async () => {
 $('#btn-shift').onclick = () => {
   const d = parseFloat($('#shift-secs').value);
   if (!d || !S.notes.length) return;
-  S.notes.forEach(n => n.t = Math.max(0, Math.round((n.t + d)*10)/10));
+  S.notes.forEach(n => { n.t = Math.max(0, Math.round((n.t + d)*10)/10); delete n.said; delete n.spoke; });
   S.savedNotes = false; renderNotesList();
   toast(`Moved every note ${d > 0 ? 'later' : 'earlier'} by ${Math.abs(d)} sec`, () => {
     S.notes.forEach(n => n.t = Math.max(0, n.t - d)); renderNotesList();
@@ -1515,9 +1746,10 @@ async function loadNotesFile(f){
   try {
     const j = JSON.parse(text);
     const arr = Array.isArray(j) ? j : (j.notes || []);
-    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text }));
+    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
+    (Array.isArray(j.subcategories) ? j.subcategories : []).forEach(addSub);
     clips = (j.clips || []).filter(c => c && isFinite(c.start) && isFinite(c.end))
-      .map(c => ({ start: +c.start, end: +c.end, caption: String(c.caption || ''), showCaption: c.showCaption !== false }));
+      .map(c => ({ start: +c.start, end: +c.end, caption: String(c.caption || ''), tags: (Array.isArray(c.tags) ? c.tags.filter(t => subNames().includes(t)) : tagsFor(String(c.caption || ''))), main: MAINS.includes(c.main) ? c.main : mainFor(String(c.caption || '')), showCaption: c.showCaption !== false }));
   } catch (_) {
     text.split(/\r?\n/).forEach(line => {
       const m = line.match(/^\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–:]?\s*(.+)$/);
@@ -1528,7 +1760,7 @@ async function loadNotesFile(f){
   S.notes = notes.map(n => ({ id: nextId++, ...n }));
   S.clips = clips.map(c => ({ id: nextId++, ...c, blob: null }));
   S.selNotes.clear(); S.selClips.clear();
-  S.reel = null; S.savedNotes = true;
+  S.cat = S.sub = ''; stopQueue(); S.reel = null; S.savedNotes = true;
   renderReview();
   toast(`Loaded ${notes.length} notes${clips.length ? ` and ${clips.length} clips` : ''}`);
 }
@@ -1562,6 +1794,7 @@ if (location.protocol === 'file:') {
   $('#file-warn').hidden = false;
   $('#voice-tip').textContent += ' Keep Screen Notes in its own window (drag its tab out) so voice keeps listening while you work in the film.';
 }
+paintDraft();
 paintKeys();
 toggleTheater(loadPref('screen-notes-theater', false));
 renderLive();
