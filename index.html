@@ -1357,7 +1357,7 @@ function findSpeech(a){
   return out.map(([x, y]) => [Math.max(0, x - .25), Math.min(a.length / 16000, y + .3)]);
 }
 function fixWords(t){
-  t = t.replace(/\[[^\]]*\]|\([^)]*\)|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
+  t = t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
     .replace(/\b(good|bad) (train|trans|tran|trend|trance)\b/gi, '$1 transition').replace(/^god (?=offen|defen|tran)/i, 'Good ').replace(/\b(laid|lay|lead) (close ?-?out)/gi, 'late $2').replace(/\boffense/gi, m => m[0] + 'ffence').replace(/\bdefense/gi, m => m[0] + 'efence')
     .replace(/\b(\d{1,2})\.(\d{2})\b/g, '$1:$2').replace(/\s+/g, ' ').trim();
   return useFixes(t);
