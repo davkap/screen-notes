@@ -223,6 +223,10 @@ body.pip{padding:0;background:var(--surface)}
 body.pip .float-wrap{padding:12px;border:0}
 body.pip .float-head{display:flex}
 
+.voicebar{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.voicebar i{display:block;width:70px;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.voicebar i b{display:block;height:100%;width:0;background:var(--ok)}
+.voicebar.quiet{color:var(--rec);font-weight:600}
+.voice{padding:14px 16px;display:grid;gap:10px}.voice audio{width:100%;height:40px}.voice .progress{width:100%}
 /* Film room: categories, playlist order, notes from a voice memo */
 .cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
 .catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -270,7 +274,8 @@ body.pip .float-head{display:flex}
         <strong>My phone's screen</strong><span>Your phone records with its own screen recorder. This page keeps the clock and your notes.</span></label>
     </div>
     <div class="opts" id="screen-opts">
-      <label><input type="checkbox" id="opt-mic" checked> Include my voice in the video (voice notes work either way)</label>
+      <label><input type="checkbox" id="opt-voice" checked> Record my voice in its own file and turn it into notes</label>
+      <label><input type="checkbox" id="opt-mic"> Also put my voice in the video</label>
     </div>
     <p class="file-warn" id="file-warn" hidden>You opened Screen Notes as a file, so Chrome asks for the microphone each time voice notes restart. Open it from a web address to make Chrome remember your answer. Keeping Screen Notes in its own window, not a tab next to the film, also helps.</p>
     <div class="start-row">
@@ -280,8 +285,8 @@ body.pip .float-head{display:flex}
     <div class="howto" id="howto-screen">
       <ol>
         <li>Pick what to share. Recording starts right away.</li>
-        <li>Start typing a note. The timestamp locks on your first key. Press <kbd>Enter</kbd> to save it.</li>
-        <li>Or press the microphone and talk. Each sentence becomes a note.</li>
+        <li>Watch and talk. Pause for a moment between notes. When you stop, each thing you said becomes a note at the moment you said it.</li>
+        <li>You can also type a note and press <kbd>Enter</kbd>.</li>
         <li>Working in another app? Use <b>Float note box</b> to keep the note box on top of every window.</li>
       </ol>
     </div>
@@ -310,6 +315,7 @@ body.pip .float-head{display:flex}
       <span class="clock" id="live-clock">00:00</span>
       <span class="statuslabel" id="live-label">Recording</span>
       <span class="spacer"></span>
+      <div class="voicebar" id="voicebar" hidden><span id="voice-state">Recording your voice</span><i><b id="voice-level"></b></i></div>
       <div class="size-ctl" id="size-ctl">Preview
         <div class="seg" role="group" aria-label="Preview size">
           <button type="button" data-size="s" aria-pressed="false">Small</button>
@@ -326,7 +332,7 @@ body.pip .float-head{display:flex}
         <div class="panel float-wrap" id="float-wrap">
           <div class="float-head"><span class="recdot" aria-hidden="true"></span><span class="clock" id="float-clock">00:00</span><span class="muted" style="font-size:13px">Screen Notes</span></div>
           <div id="live-composer"></div>
-          <p class="muted" style="font-size:13px" id="voice-tip">Watching film in another program? Turn on the microphone and say your notes, so your hands stay on that program's controls.</p>
+          <p class="muted" style="font-size:13px" id="voice-tip">Just talk. With “Record my voice” on, what you say becomes notes when you stop. You can also type notes here.</p>
         </div>
         <video id="preview" class="preview" muted autoplay playsinline></video>
         <div class="panel phone-card" id="phone-card" hidden>
@@ -346,13 +352,27 @@ body.pip .float-head{display:flex}
     <div class="stage">
       <div class="loader" id="loader">
         <strong>Load a recording</strong>
-        <p>Drop a video and a notes file here, or choose them below.</p>
+        <p>Choose your video and your voice file together, or drop them here. Your voice becomes notes beside the video.</p>
         <div class="toolbar" style="justify-content:center">
-          <label class="btn primary file-label">Choose video<input type="file" id="file-video" accept="video/*"></label>
+          <label class="btn primary file-label">Choose video and voice file<input type="file" id="file-video" accept="video/*,audio/*,.weba,.m4a,.mp3,.wav" multiple></label>
           <label class="btn file-label">Choose notes file<input type="file" id="file-notes" accept=".json,.txt,application/json,text/plain"></label>
         </div>
       </div>
       <video id="player" class="player" controls playsinline hidden></video>
+      <div class="panel voice" id="voice">
+        <h2>Voice notes</h2>
+        <p id="voice-msg" role="status"></p>
+        <audio id="voice-audio" controls hidden></audio>
+        <div class="progress" id="voice-prog" hidden><i></i></div>
+        <div class="toolbar">
+          <button class="btn primary" id="btn-voice-go" type="button" hidden>Turn my voice into notes</button>
+          <button class="btn" id="btn-voice-stop" type="button" hidden>Stop</button>
+          <button class="btn" id="btn-voice-save" type="button" hidden>Save voice file</button>
+          <label class="btn file-label">Choose voice file<input type="file" id="file-voice" accept="audio/*,video/webm,.weba,.m4a,.mp3,.wav"></label>
+          <button class="btn" id="btn-voice-video" type="button" hidden>Use the voice in this video</button>
+          <label class="size-ctl" for="voice-model">Accuracy <select id="voice-model"><option value="base">Standard</option><option value="small">Higher, slower</option></select></label>
+        </div>
+      </div>
       <div class="panel now" id="now" aria-live="polite" hidden></div>
 
       <div class="toolbar playbar" id="playbar" hidden>
@@ -509,7 +529,7 @@ let nextId = 1;
 const MAINS = ['Good offence', 'Bad offence', 'Good defence', 'Bad defence', 'Good transition', 'Bad transition', 'Unsorted'];
 const SUBS = [
   ['Screen', /screen|pick (and|&|n) |pick-and|hand.?off|\bdho\b/i], ['Zone', /\bzone\b|\b(2-3|3-2|1-3-1|1-2-2)\b/i],
-  ['SLOB', /\bslobs?\b|side ?line/i], ['BLOB', /\bblobs?\b|base ?line (out|inbound|oob)/i],
+  ['SLOB', /\bslobs?\b|side ?line|(?<!base )\bside,? out/i], ['BLOB', /\bblobs?\b|base ?(line|side),? (out|inbound|oob)/i],
   ['Press', /\bpress\b|full.?court/i], ['Rebound', /rebound|box(ed|ing)? ?out/i]
 ];
 let OWN = loadPref('screen-notes-subs', []);
@@ -974,9 +994,43 @@ $('#btn-said').onclick = () => {
 };
 
 /* ---------- recording ---------- */
+async function askMic(){
+  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (_) { $('#setup-msg').textContent = 'Chrome can’t use your microphone, so nothing was recorded. Allow the microphone from the icon in the address bar, or untick “Record my voice”, then press Start again.'; return null; }
+}
+// Your voice goes to its own recorder, started and paused with the video so the times match.
+function startVoiceFile(mic){
+  S.voiceRec = null; S.voiceDone = null;
+  $('#voicebar').hidden = !mic;
+  const lc = $('#live-composer'); lc.querySelector('.c-mic').hidden = !!mic; lc.querySelector('.c-auto').closest('label').hidden = !!mic || !(window.SpeechRecognition || window.webkitSpeechRecognition);
+  if (!mic) return;
+  const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '', chunks = [];
+  const rec = new MediaRecorder(new MediaStream(mic.getAudioTracks()), type ? { mimeType: type } : {});
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  S.voiceDone = new Promise(r => rec.onstop = () => r(new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] })));
+  rec.start(1000); S.voiceRec = rec;
+  const ac = new AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(2048); ac.createMediaStreamSource(mic).connect(an);
+  let heard = performance.now(), first = true;
+  const iv = setInterval(() => {
+    if (rec.state === 'inactive') { clearInterval(iv); ac.close(); return; }
+    an.getFloatTimeDomainData(buf);
+    const v = Math.sqrt(buf.reduce((a, x) => a + x*x, 0) / buf.length), now = performance.now();
+    if (v > .006) { heard = now; first = false; }
+    if (rec.state === 'paused') heard = now;
+    const quiet = now - heard > (first ? 8000 : 180000);
+    $('#voice-level').style.width = Math.min(100, v * 700) + '%';
+    $('#voicebar').classList.toggle('quiet', quiet);
+    $('#voice-state').textContent = quiet ? 'No sound from your microphone' : 'Recording your voice';
+  }, 120);
+}
+
 $('#btn-start').onclick = async () => {
   $('#setup-msg').textContent = '';
-  if ($('#kind-phone').checked) { beginClock('phone'); return; }
+  if ($('#kind-phone').checked) {
+    let mic = null;
+    if ($('#opt-voice').checked) { mic = await askMic(); if (!mic) return; }
+    S.streams = [mic].filter(Boolean); startVoiceFile(mic); beginClock('phone'); return;
+  }
   if ($('#kind-file').checked) {
     if (!S.videoUrl) { S.notes = []; S.clips = []; S.selNotes.clear(); S.selClips.clear(); }
     show('review');
@@ -991,18 +1045,19 @@ $('#btn-start').onclick = async () => {
     return;
   }
   let mic = null;
-  if ($('#opt-mic').checked) {
-    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (_) { toast('Microphone blocked. Recording without your voice.'); }
+  const mixIn = $('#opt-mic').checked;
+  if ($('#opt-voice').checked || mixIn) {
+    mic = await askMic();
+    if (!mic) { display.getTracks().forEach(t => t.stop()); return; }
   }
   const sysAudio = display.getAudioTracks();
   let audio = [];
-  if (mic && sysAudio.length) {
+  if (mic && mixIn && sysAudio.length) {
     const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
     ac.createMediaStreamSource(new MediaStream(sysAudio)).connect(dest);
     ac.createMediaStreamSource(mic).connect(dest);
     audio = dest.stream.getAudioTracks(); S.ac = ac;
-  } else audio = mic ? mic.getAudioTracks() : sysAudio;
+  } else audio = mic && mixIn ? mic.getAudioTracks() : sysAudio;
 
   const stream = new MediaStream([...display.getVideoTracks(), ...audio]);
   S.streams = [display, mic].filter(Boolean);
@@ -1019,6 +1074,7 @@ $('#btn-start').onclick = async () => {
   display.getVideoTracks()[0].addEventListener('ended', stopSession);
   recorder.start(1000);
   S.recorder = recorder;
+  startVoiceFile($('#opt-voice').checked ? mic : null);
   $('#preview').srcObject = display;
   beginClock('screen');
 };
@@ -1027,6 +1083,7 @@ function beginClock(kind){
   S.kind = kind; S.acc = 0; S.startedAt = performance.now(); S.mode = 'recording';
   S.notes = []; S.clips = []; S.savedNotes = true; S.reel = null; S.selNotes.clear(); S.selClips.clear();
   if (kind === 'phone') S.recorder = null;
+  stopVoiceNotes(); clearVoice();
   $('#preview').hidden = kind !== 'screen';
   $('#phone-card').hidden = kind !== 'phone';
   $('#size-ctl').hidden = kind !== 'screen';
@@ -1043,13 +1100,13 @@ function beginClock(kind){
 $('#btn-pause').onclick = () => {
   if (S.mode === 'recording') {
     S.acc = elapsed(); S.mode = 'paused';
-    if (S.recorder && S.recorder.state === 'recording') S.recorder.pause();
+    [S.recorder, S.voiceRec].forEach(r => { if (r && r.state === 'recording') r.pause(); });
     $('#btn-pause').textContent = 'Resume';
     $('#live-label').textContent = 'Paused';
     $('#statusbar').classList.add('paused');
   } else if (S.mode === 'paused') {
     S.startedAt = performance.now(); S.mode = 'recording';
-    if (S.recorder && S.recorder.state === 'paused') S.recorder.resume();
+    [S.recorder, S.voiceRec].forEach(r => { if (r && r.state === 'paused') r.resume(); });
     $('#btn-pause').textContent = 'Pause';
     $('#live-label').textContent = S.kind === 'screen' ? 'Recording' : 'Clock running';
     $('#statusbar').classList.remove('paused');
@@ -1067,6 +1124,8 @@ function stopSession(){
   liveComposer.save(); // keep a half-typed note
   liveComposer.stopVoice();
   S.acc = elapsed(); S.mode = 'idle';
+  if (S.voiceRec && S.voiceRec.state !== 'inactive') S.voiceRec.stop();
+  if (S.voiceDone) { S.voiceDone.then(b => { setVoice(b, `screen-notes-${stamp()}-voice.${b.type.includes('mp4') ? 'm4a' : 'weba'}`, false); makeVoiceNotes(); }); S.voiceDone = null; }
   if (S.pip) S.pip.close();
   if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop();
   else { stopTracks(); clearVideo(); show('review'); }
@@ -1081,6 +1140,132 @@ function finishRecording(){
   S.videoBlob = blob; S.savedVideo = false;
   show('review');
 }
+
+/* ---------- voice file into notes ---------- */
+// Speech to text runs on this computer (Whisper, through Transformers.js). Only the speech model is downloaded.
+const STT = `
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';
+env.allowLocalModels = false;
+let asr;
+onmessage = async ({ data: d }) => {
+  try {
+    if (d.model) {
+      asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-' + d.model + '.en', { dtype: 'q8', device: 'wasm',
+        progress_callback: p => { if (p.status === 'progress' && p.total) postMessage({ file: p.file, loaded: p.loaded, total: p.total }); } });
+      postMessage({ ready: true });
+    } else {
+      const r = await asr(d.audio, { return_timestamps: true });
+      postMessage({ id: d.id, parts: (r.chunks || []).map(c => ({ at: c.timestamp[0] || 0, end: c.timestamp[1], text: c.text })) });
+    }
+  } catch (e) { postMessage({ id: d.id, error: String(e && e.message || e) }); }
+};`;
+const V = { blob: null, name: '', url: null, saved: true, run: null };
+function paintVoice(msg){
+  const has = !!V.blob, busy = !!V.run;
+  if (msg != null) $('#voice-msg').textContent = msg;
+  else if (!busy) $('#voice-msg').textContent = has ? `Voice file: ${V.name}` : 'No voice file loaded. Choose one and it becomes notes beside your video.';
+  $('#voice-audio').hidden = !has;
+  $('#btn-voice-go').hidden = !has || busy; $('#btn-voice-stop').hidden = !busy; $('#voice-prog').hidden = !busy;
+  $('#btn-voice-save').hidden = !has || V.fromFile; $('#btn-voice-video').hidden = !S.videoUrl || has || busy;
+}
+function clearVoice(){ if (V.url) URL.revokeObjectURL(V.url); Object.assign(V, { blob: null, name: '', url: null, saved: true, fromFile: false }); $('#voice-audio').removeAttribute('src'); paintVoice(); }
+function setVoice(blob, name, fromFile){ clearVoice(); Object.assign(V, { blob, name, url: URL.createObjectURL(blob), saved: fromFile, fromFile }); $('#voice-audio').src = V.url; paintVoice(); }
+function stopVoiceNotes(){ if (V.run) { V.run.stop = true; V.run.workers.forEach(w => w.terminate()); V.run.wake(); V.run = null; } }
+async function readSound(blob){
+  const b = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+  const a = b.getChannelData(0);
+  for (let c = 1; c < b.numberOfChannels; c++) { const x = b.getChannelData(c); for (let i = 0; i < a.length; i++) a[i] += x[i]; }
+  return a;
+}
+// Find where someone is talking: [start, end] in seconds, none longer than 28
+function findSpeech(a){
+  const hop = 480, n = Math.floor(a.length / hop), e = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = 0; for (let j = i*hop; j < (i+1)*hop; j++) v += a[j]*a[j]; e[i] = Math.sqrt(v / hop); }
+  const o = Float32Array.from(e).sort(), floor = o[Math.floor(n * .2)] || 0, top = o[Math.floor(n * .99)] || 0;
+  if (top < .0008) return [];
+  const thr = Math.min(Math.max(floor * 2.5, top * .08, .0005), top * .6), f = .03, raw = [];
+  for (let i = 0; i < n; i++) if (e[i] > thr) { const l = raw[raw.length-1]; if (l && (i - l[1]) * f < 1.1) l[1] = i + 1; else raw.push([i, i + 1]); }
+  const out = [];
+  raw.filter(([x, y]) => (y - x) * f >= .3).forEach(([x, y]) => {
+    while ((y - x) * f > 28) { // cut a long stretch at its quietest moment
+      const lo = x + Math.floor(18 / f), hi = x + Math.floor(28 / f); let m = lo; for (let i = lo; i < hi; i++) if (e[i] < e[m]) m = i;
+      out.push([x * f, m * f]); x = m;
+    }
+    out.push([x * f, y * f]);
+  });
+  return out.map(([x, y]) => [Math.max(0, x - .25), Math.min(a.length / 16000, y + .3)]);
+}
+function fixWords(t){
+  return t.replace(/\[[^\]]*\]|\([^)]*\)|♪/g, ' ').replace(/\bs\.? ?l\.? ?o\.? ?b\b\.?/gi, 'slob').replace(/\bb\.? ?l\.? ?o\.? ?b\b\.?/gi, 'blob').replace(/\bslabs?\b/gi, 'slob')
+    .replace(/\b(good|bad) (train|trans|tran|trend|trance)\b/gi, '$1 transition').replace(/^god (?=offen|defen|tran)/i, 'Good ').replace(/\b(laid|lay|lead) (close ?-?out)/gi, 'late $2').replace(/\boffense/gi, m => m[0] + 'ffence').replace(/\bdefense/gi, m => m[0] + 'efence')
+    .replace(/\b(\d{1,2})\.(\d{2})\b/g, '$1:$2').replace(/\s+/g, ' ').trim();
+}
+function piecesFrom(region, parts){
+  const out = [];
+  parts.forEach(p => {
+    const text = fixWords(p.text);
+    if (!text || /^(you|thank you|thanks for watching|bye)[.!]*$/i.test(text)) return;
+    const l = out[out.length-1], own = leadTime(text).said != null || new RegExp(`^(${GOOD}|${BAD}) (offen|defen|tran)`, 'i').test(text);
+    if (l && !own && p.at - l.end < 1.2) { l.text += ' ' + text; l.end = p.end ?? p.at; }
+    else out.push({ t: region[0] + p.at, end: p.end ?? p.at, text });
+  });
+  return out;
+}
+async function makeVoiceNotes(blob = V.blob){
+  if (!blob || V.run) return;
+  const run = V.run = { stop: false, workers: [], wake(){} }, bar = $('#voice-prog').firstElementChild;
+  const say = (m, p) => { if (V.run !== run) return; paintVoice(m); bar.style.width = Math.round(p * 100) + '%'; };
+  const end = m => { run.workers.forEach(w => w.terminate()); if (V.run === run) { V.run = null; paintVoice(m); } };
+  say('Listening for where you talk…', .02);
+  let sound;
+  try { sound = await readSound(blob); }
+  catch (_) { end('Could not read the sound in this file. It may have no sound or be too big. Try the separate voice file.'); return; }
+  const talk = findSpeech(sound);
+  if (run.stop) return;
+  if (!talk.length) { end('No talking found in this file. Play it to check that your microphone was picked up.'); return; }
+  S.notes = S.notes.filter(n => !n.voice); renderReview();
+  const model = $('#voice-model').value, results = []; let next = 0, shown = 0, done = 0, failed = '', loaded = {};
+  const show = () => { while (results[shown]) {
+    results[shown].forEach(p => { const k = S.notes.length; addNote({ t: p.t, text: p.text.replace(/^[a-z]/, c => c.toUpperCase()) }); S.notes.slice(k).forEach(n => n.voice = true); }); shown++;
+  } renderNotesList(); };
+  await new Promise(finish => {
+    run.wake = finish;
+    const spawn = () => {
+      const w = new Worker(URL.createObjectURL(new Blob([STT], { type: 'text/javascript' })), { type: 'module' }); run.workers.push(w);
+      const feed = () => { if (next >= talk.length) return; const id = next++, [x, y] = talk[id], c = sound.slice(Math.floor(x * 16000), Math.ceil(y * 16000));
+        let m = 0; for (const v of c) m = Math.max(m, Math.abs(v)); if (m) for (let i = 0; i < c.length; i++) c[i] *= .9 / m;
+        w.postMessage({ id, audio: c }, [c.buffer]); };
+      w.onerror = e => { e.preventDefault(); if (!done) { failed = 'load'; finish(); } };
+      w.onmessage = ({ data: d }) => {
+        if (run.stop) return;
+        if (d.file && !done) { loaded[d.file] = d; const l = Object.values(loaded), a = l.reduce((q, x) => q + x.loaded, 0), b = l.reduce((q, x) => q + x.total, 0); say(`Getting the speech tool, first time only: ${Math.round(a/1e6)} of ${Math.round(b/1e6)} MB`, a / b); return; }
+        if (d.error && d.id == null) { failed = 'load'; finish(); return; }
+        if (d.ready) { say(`Writing your notes: 0 of ${talk.length}`, 0); feed(); if (run.workers.length < 2 && talk.length > 4 && (navigator.hardwareConcurrency || 2) >= 6) spawn(); return; }
+        if (d.id == null) return;
+        if (d.error) failed = 'some';
+        results[d.id] = piecesFrom(talk[d.id], d.parts || []); done++; show();
+        say(`Writing your notes: ${done} of ${talk.length}`, done / talk.length);
+        done === talk.length ? finish() : feed();
+      };
+      w.postMessage({ model });
+    };
+    spawn();
+  });
+  if (run.stop) return;
+  const count = S.notes.filter(n => n.voice).length;
+  end(failed === 'load' ? 'Could not load the speech tool. Check your internet connection, then press Turn my voice into notes.'
+    : !count ? 'I found sound but no words. Play the voice file to check it.'
+    : `${count} ${count === 1 ? 'note' : 'notes'} made from your voice.${failed ? ' Some parts could not be read.' : ''}`);
+}
+$('#btn-voice-go').onclick = () => makeVoiceNotes();
+$('#btn-voice-stop').onclick = () => { stopVoiceNotes(); paintVoice('Stopped. The notes made so far are kept.'); };
+$('#btn-voice-save').onclick = () => { download(V.blob, V.name); V.saved = true; };
+$('#btn-voice-video').onclick = async () => {
+  if (S.videoFile && S.videoFile.size > 1.9e9) { paintVoice('This video is too big to read the sound from. Choose the separate voice file instead.'); return; }
+  makeVoiceNotes(S.videoFile);
+};
+$('#file-voice').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadVoiceFile(f); });
+function loadVoiceFile(f){ stopVoiceNotes(); setVoice(f, f.name, true); makeVoiceNotes(); }
 
 /* ---------- floating note box ---------- */
 $('#btn-float').onclick = async () => {
@@ -1149,7 +1334,7 @@ function fixDuration(v){
 }
 function setVideo(fileOrBlob, name){
   if (S.videoUrl) URL.revokeObjectURL(S.videoUrl);
-  S.videoUrl = URL.createObjectURL(fileOrBlob);
+  S.videoUrl = URL.createObjectURL(fileOrBlob); S.videoFile = fileOrBlob;
   S.videoName = name;
   S.clips.forEach(c => c.blob = null); S.reel = null;
   player.src = S.videoUrl;
@@ -1166,6 +1351,7 @@ function renderReview(){
   $('#clipper').hidden = !has;
   $('#btn-save-video').hidden = !(has && S.videoBlob);
   $('#btn-replace-video').hidden = !has;
+  if (!V.run) paintVoice();
   renderNotesList();
   renderClips();
 }
@@ -1719,7 +1905,7 @@ $('#btn-save-video').onclick = () => {
 $('#btn-save-notes').onclick = () => {
   const base = S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`;
   const data = { app: 'screen-notes', version: 4, video: S.videoName || null, savedAt: new Date().toISOString(),
-                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
+                 notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
                  subcategories: OWN,
                  clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, main: c.main, tags: c.tags, showCaption: c.showCaption })) };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${base}-notes.json`);
@@ -1746,7 +1932,7 @@ async function loadNotesFile(f){
   try {
     const j = JSON.parse(text);
     const arr = Array.isArray(j) ? j : (j.notes || []);
-    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
+    notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(n.voice ? { voice: true } : {}), ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
     (Array.isArray(j.subcategories) ? j.subcategories : []).forEach(addSub);
     clips = (j.clips || []).filter(c => c && isFinite(c.start) && isFinite(c.end))
       .map(c => ({ start: +c.start, end: +c.end, caption: String(c.caption || ''), tags: (Array.isArray(c.tags) ? c.tags.filter(t => subNames().includes(t)) : tagsFor(String(c.caption || ''))), main: MAINS.includes(c.main) ? c.main : mainFor(String(c.caption || '')), showCaption: c.showCaption !== false }));
@@ -1766,6 +1952,7 @@ async function loadNotesFile(f){
 }
 function handleFiles(files){
   [...files].forEach(f => {
+    if (f.type.startsWith('audio/') || /\.(m4a|mp3|wav|weba|aac|ogg|caf)$/i.test(f.name) || /-voice\.webm$/i.test(f.name)) { loadVoiceFile(f); return; }
     if (f.type.startsWith('video/') || /\.(webm|mp4|mov|m4v|mkv)$/i.test(f.name)) loadVideoFile(f);
     else if (/\.(json|txt)$/i.test(f.name) || f.type === 'application/json' || f.type === 'text/plain') loadNotesFile(f);
   });
@@ -1787,7 +1974,7 @@ setInterval(() => {
 }, 250);
 
 window.addEventListener('beforeunload', e => {
-  if (S.mode !== 'idle' || !S.savedVideo || (!S.savedNotes && (S.notes.length || S.clips.length)) || S.exporting) { e.preventDefault(); e.returnValue = ''; }
+  if (S.mode !== 'idle' || !S.savedVideo || !V.saved || (!S.savedNotes && (S.notes.length || S.clips.length)) || S.exporting) { e.preventDefault(); e.returnValue = ''; }
 });
 
 if (location.protocol === 'file:') {

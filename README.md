@@ -6,4 +6,6 @@ Notes and clips are sorted into good or bad offence, defence and transition, wit
 
 **Open it:** https://davkap.github.io/screen-notes/
 
+Your voice is recorded to its own file and turned into notes on your computer. You can also load a video and a voice file together. The speech tool is downloaded the first time you use it.
+
 Everything runs in your browser. Recordings, notes and clips stay on your computer; nothing is uploaded. Works best in Chrome or Edge on a computer.
