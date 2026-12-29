@@ -387,6 +387,7 @@ body.pip .float-head{display:flex}
           <button class="btn primary" id="btn-voice-go" type="button" hidden>Turn my voice into notes</button>
           <button class="btn" id="btn-voice-stop" type="button" hidden>Stop</button>
           <button class="btn" id="btn-voice-save" type="button" hidden>Save voice file</button>
+          <label class="btn file-label">Choose notes file<input type="file" id="file-notes-2" accept=".json,.txt,application/json,text/plain"></label>
           <label class="btn file-label">Choose voice file<input type="file" id="file-voice" accept="audio/*,video/webm,.weba,.m4a,.mp3,.wav"></label>
           <button class="btn" id="btn-voice-video" type="button" hidden>Use the voice in this video</button>
           <button class="btn" id="btn-words" type="button">My words</button>
@@ -463,7 +464,7 @@ body.pip .float-head{display:flex}
         <button class="btn primary" id="btn-save-video" hidden>Save full video</button>
         <button class="btn" id="btn-save-notes">Save notes &amp; clips</button>
         <button class="btn" id="btn-copy-notes">Copy notes as text</button>
-        <label class="btn file-label" id="btn-replace-video" hidden>Load another video<input type="file" id="file-video-2" accept="video/*"></label>
+        <label class="btn file-label" id="btn-replace-video" hidden>Load video or notes files<input type="file" id="file-video-2" accept="video/*,audio/*,.weba,.m4a,.mp3,.wav,.json,.txt" multiple></label>
         <span class="spacer"></span>
         <div class="shift">
           <label for="shift-secs">Shift all notes</label>
@@ -1378,7 +1379,7 @@ const V = { blob: null, name: '', url: null, saved: true, run: null };
 function paintVoice(msg){
   const has = !!V.blob, busy = !!V.run;
   if (msg != null) $('#voice-msg').textContent = msg;
-  else if (!busy) $('#voice-msg').textContent = has ? `Voice file: ${V.name}` : 'No voice file loaded. Choose one and it becomes notes beside your video.';
+  else if (!busy) $('#voice-msg').textContent = has ? `Voice file: ${V.name}` : S.notes.length ? 'Your notes are loaded. You don’t need a voice file.' : 'Choose a saved notes file, or a voice file to turn into notes.';
   $('#voice-audio').hidden = !has;
   $('#btn-voice-go').hidden = !has || busy; $('#btn-voice-stop').hidden = !busy; $('#voice-prog').hidden = !busy;
   $('#btn-voice-save').hidden = !has || V.fromFile; $('#btn-voice-video').hidden = !S.videoUrl || has || busy;
@@ -2350,7 +2351,7 @@ function handleFiles(files){
     else if (/\.(json|txt)$/i.test(f.name) || f.type === 'application/json' || f.type === 'text/plain') loadNotesFile(f);
   });
 }
-['#file-video', '#file-video-2', '#file-notes'].forEach(id => $(id).addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; }));
+['#file-video', '#file-video-2', '#file-notes', '#file-notes-2'].forEach(id => $(id).addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; }));
 const loader = $('#loader');
 ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (!$('#view-review').hidden) { e.preventDefault(); loader.classList.add('over'); } }));
 ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, () => loader.classList.remove('over')));
