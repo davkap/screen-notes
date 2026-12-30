@@ -382,6 +382,7 @@ body:has(.undo:not([hidden])){padding-bottom:96px}
         </div>
       </div>
       <video id="player" class="player" controls playsinline hidden></video>
+      <p id="video-err" class="panel now" role="alert" style="border-color:var(--rec)" hidden></p>
       <div class="panel ready" id="ready" hidden><span id="ready-text"></span><button class="btn primary" id="btn-present" type="button">Present</button></div>
       <div class="panel voice" id="voice">
         <h2>Voice notes</h2>
@@ -716,8 +717,9 @@ function toast(text, undo, own){
 }
 function sorted(){ return [...S.notes].sort((a,b) => a.t - b.t); }
 function notesAsText(){ return sorted().map(n => `[${fmt(n.t)}] ${n.text}`).join('\n'); }
-function pickMime(){
-  const types = ['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1,opus','video/mp4',
+function pickMime(resizes){ // without a fixed size, WebM is the format that copes with changes
+  const types = [...(resizes ? ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus'] : []),
+                 'video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1,opus','video/mp4',
                  'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 }
@@ -1081,6 +1083,33 @@ function startVoiceFile(mic){
   }, 120);
 }
 
+// A shared tab or window can change size while recording: Chrome's sharing bar appears, a panel opens, someone resizes it.
+// MP4 stores one size for the whole video, so everything after a change would not play. Draw every frame at one fixed size.
+function steadyVideo(track){
+  if (!window.MediaStreamTrackProcessor || !window.MediaStreamTrackGenerator || !window.OffscreenCanvas) return null;
+  const read = new MediaStreamTrackProcessor({ track, maxBufferSize: 4 }).readable.getReader();
+  const out = new MediaStreamTrackGenerator({ kind: 'video' }), write = out.writable.getWriter();
+  let cv = null, ctx = null;
+  (async () => {
+    try {
+      for (;;) {
+        const { value: f, done } = await read.read(); if (done) break;
+        try {
+          const w = f.displayWidth, h = f.displayHeight;
+          if (!cv) { const k = Math.min(1, 1920 / w, 1440 / h); cv = new OffscreenCanvas(Math.round(w * k / 2) * 2, Math.round(h * k / 2) * 2); ctx = cv.getContext('2d', { alpha: false }); }
+          const k = Math.min(cv.width / w, cv.height / h), dw = Math.round(w * k), dh = Math.round(h * k);
+          if (dw < cv.width || dh < cv.height) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height); }
+          ctx.drawImage(f, (cv.width - dw) >> 1, (cv.height - dh) >> 1, dw, dh);
+          const g = new VideoFrame(cv, { timestamp: f.timestamp, alpha: 'discard' });
+          await write.ready; await write.write(g);
+        } finally { f.close(); }
+      }
+    } catch (_) {} // the recording was stopped
+    write.close().catch(() => {});
+  })();
+  return out;
+}
+
 $('#btn-start').onclick = async () => {
   $('#setup-msg').textContent = '';
   if ($('#kind-phone').checked) {
@@ -1116,9 +1145,10 @@ $('#btn-start').onclick = async () => {
     audio = dest.stream.getAudioTracks(); S.ac = ac;
   } else audio = mic && mixIn ? mic.getAudioTracks() : sysAudio;
 
-  const stream = new MediaStream([...display.getVideoTracks(), ...audio]);
+  const raw = display.getVideoTracks()[0], steady = steadyVideo(raw), picture = steady || raw;
+  const stream = new MediaStream([picture, ...audio]);
   S.streams = [display, mic].filter(Boolean);
-  S.mime = pickMime();
+  S.mime = pickMime(!steady);
   let recorder;
   try { recorder = new MediaRecorder(stream, S.mime ? { mimeType: S.mime } : {}); }
   catch (e) {
@@ -1564,6 +1594,7 @@ function fixDuration(v){
   });
 }
 function setVideo(fileOrBlob, name){
+  $('#video-err').hidden = true;
   if (S.videoUrl) URL.revokeObjectURL(S.videoUrl);
   S.videoUrl = URL.createObjectURL(fileOrBlob); S.videoFile = fileOrBlob;
   S.videoName = name;
@@ -1572,6 +1603,13 @@ function setVideo(fileOrBlob, name){
   setSpeed(1);
   fixDuration(player);
 }
+
+// Say so when a video breaks, in place of silently stopping
+player.addEventListener('error', () => {
+  if (!S.videoUrl || !player.error) return;
+  const e = $('#video-err'); e.hidden = false;
+  e.textContent = `This video can’t play past ${fmt(player.currentTime)}. The file is damaged there or its format isn’t supported. Your notes are safe. Keep the file: it can often be repaired.`;
+});
 
 /* ---------- review ---------- */
 function renderReview(){
