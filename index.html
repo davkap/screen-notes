@@ -391,6 +391,7 @@ body.pip .float-head{display:flex}
       </div>
       <video id="player" class="player" controls controlslist="noplaybackrate" playsinline hidden></video>
       <p id="video-err" class="panel now" role="alert" style="border-color:var(--rec)" hidden></p>
+      <div class="panel ready" id="unsaved" role="status" style="border-color:var(--rec)" hidden><span><b>This recording isn’t saved yet.</b> It will be lost if you close or refresh this tab.</span><button class="btn primary" id="btn-save-now" type="button">Save full video</button></div>
       <div class="panel ready" id="ready" hidden><span id="ready-text"></span><button class="btn primary" id="btn-present" type="button">Present</button></div>
       <div class="panel voice" id="voice">
         <h2>Voice notes</h2>
@@ -2272,7 +2273,14 @@ async function recordSegments(segs, onProgress, signal){
 }
 // Fast way: read only the frames each clip needs, add the caption and write the clip, without playing it.
 // Uses Mediabunny and the computer's own video chip. If it can't, recordSegments does it in real time.
-let MB = null, slowOnly = false;
+let MB = null, slowOnly = false, fastFails = 0, skipChip = false;
+const CUTTER = 'mediabunny-1.66.5.min.mjs'; // kept beside this page; the public copy is the spare
+async function getCutter(){
+  if (MB) return MB;
+  try { MB = await import(location.protocol === 'file:' ? 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs' : new URL(CUTTER, document.baseURI).href); }
+  catch (_) { MB = await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs'); }
+  return MB;
+}
 // Make sound longer without lowering the voices (WSOLA): overlap short slices, each lined up with the one before.
 function stretch(chs, rate, by){
   const n = chs[0].length, N = Math.round(rate * .06) & ~1, hop = N / 2, look = Math.round(rate * .012), out = Math.round(n * by);
@@ -2294,14 +2302,18 @@ function stretch(chs, rate, by){
   }
   return res.map(r => r.subarray(0, out));
 }
-async function cutSegments(segs, onProgress, signal){
+async function cutSegments(segs, onProgress, signal, soft){
   if (!window.VideoEncoder || !window.VideoDecoder || !S.videoFile) throw new Error('no fast mode here');
-  let beat = performance.now(), guard, output, input, over = false;
-  const check = () => { if (over || signal.aborted) throw new DOMException('cancelled', 'AbortError'); beat = performance.now(); };
-  const watch = new Promise((_, no) => { guard = setInterval(() => { if (signal.aborted) no(new DOMException('cancelled', 'AbortError')); else if (performance.now() - beat > 20000) no(new Error('it stopped')); }, 100); });
+  let quiet = 0, tick = performance.now(), step = 'starting', guard, output, input, over = false;
+  const check = () => { if (over || signal.aborted) throw new DOMException('cancelled', 'AbortError'); quiet = 0; };
+  const watch = new Promise((_, no) => { guard = setInterval(() => {
+    // count only time the page was really running, so a sleeping laptop or a frozen tab is not a stall
+    const now = performance.now(); quiet += Math.min(now - tick, 1200); tick = now;
+    if (signal.aborted) no(new DOMException('cancelled', 'AbortError')); else if (quiet > 15000) no(new Error('it stopped while ' + step)); }, 100); });
+  const hw = soft ? { hardwareAcceleration: 'prefer-software' } : {};
   const work = (async () => {
-    MB = MB || await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
-    check();
+    step = 'loading the clip tool'; await getCutter();
+    check(); step = 'opening the video';
     input = new MB.Input({ source: new MB.BlobSource(S.videoFile), formats: MB.ALL_FORMATS });
     const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
     if (!vt || !await vt.canDecode()) throw new Error('this video type needs the slower way');
@@ -2311,17 +2323,17 @@ async function cutSegments(segs, onProgress, signal){
     if (!await MB.canEncodeVideo('avc', { width: W, height: H, bitrate })) throw new Error('this computer needs the slower way');
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d', { alpha: false });
     output = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new MB.BufferTarget() });
-    const vs = new MB.CanvasSource(cv, { codec: 'avc', bitrate, keyFrameInterval: 2 }); output.addVideoTrack(vs);
+    const vs = new MB.CanvasSource(cv, { codec: 'avc', bitrate, keyFrameInterval: 2, ...hw }); output.addVideoTrack(vs);
     let as = null, sound = at && await at.canDecode() ? new MB.AudioBufferSink(at) : null;
     if (sound) {
       const numberOfChannels = await at.getNumberOfChannels(), sampleRate = await at.getSampleRate(), codec = await MB.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels, sampleRate, bitrate: 128000 });
       if (codec) { as = new MB.AudioBufferSource({ codec, bitrate: 128000 }); output.addAudioTrack(as); } else sound = null;
     }
     await output.start();
-    const frames = new MB.CanvasSink(vt, { width: W, height: H, fit: 'fill', poolSize: 2 });
+    const frames = new MB.CanvasSink(vt, { width: W, height: H, fit: 'fill', poolSize: 2, decoderOptions: hw });
     const slow = FILM.rec, total = segs.reduce((a, x) => a + x.end - x.start, 0) * slow || 1; let base = 0;
     for (const seg of segs) {
-      const len = seg.end - seg.start;
+      const len = seg.end - seg.start; step = 'reading the picture';
       const video = async () => {
         let any = false;
         for await (const f of frames.canvases(seg.start, seg.end)) {
@@ -2359,7 +2371,7 @@ async function cutSegments(segs, onProgress, signal){
       await Promise.all([video(), audio()]);
       base += len * slow;
     }
-    check(); await output.finalize();
+    check(); step = 'finishing the clip'; await output.finalize();
     const blob = new Blob([output.target.buffer], { type: 'video/mp4' });
     if (blob.size < 2000) throw new Error('the clip came out empty');
     return blob;
@@ -2375,13 +2387,19 @@ async function runExport(target, segs, label){
   const tell = m => exportMsg(`${label}${m} Keep this tab open.`);
   const bar = p => { if (S.exporting && S.exporting.bar) S.exporting.bar.style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + '%'; };
   try {
-    if (!slowOnly) {
-      exportMsg(label);
-      try { return await cutSegments(segs, bar, ctrl.signal); }
-      catch (e) { if (ctrl.signal.aborted) { S.exportError = 'cancelled'; return null; } console.warn('Fast clip failed, using real time:', e); slowOnly = true; }
+    let why = '';
+    if (!slowOnly) for (const soft of skipChip ? [true] : [false, true]) { // a stall is usually the video chip: the second try leaves it out
+      exportMsg(label + (soft ? ' It got stuck, so I’m trying again.' : ''));
+      try { const b = await cutSegments(segs, bar, ctrl.signal, soft); fastFails = 0; skipChip = soft; return b; }
+      catch (e) {
+        if (ctrl.signal.aborted) { S.exportError = 'cancelled'; return null; }
+        why = e.message; console.warn('Fast clip failed:', e);
+        if (/slower way|no fast mode/.test(why)) { slowOnly = true; break; }
+      }
     }
+    if (!slowOnly && ++fastFails >= 2) slowOnly = true; // one bad clip does not slow down the rest
     for (let go = 1; ; go++) {
-      tell(go > 1 ? ' It got stuck, so I’m trying again.' : ' This browser can’t use the fast way, so it takes as long as the clips.');
+      tell(go > 1 ? ' It got stuck, so I’m trying again.' : ' Using the slower way for this one, which takes as long as the clip.');
       try { return await recordSegments(segs, bar, ctrl.signal); }
       catch (e) { if (e.name === 'AbortError' && ctrl.signal.aborted) { S.exportError = 'cancelled'; return null; } if (go > 1) { S.exportError = e.message || 'something went wrong'; return null; } }
     }
@@ -2540,6 +2558,8 @@ const H = {
 };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 ['click', 'change', 'keydown', 'pointerup', 'drop'].forEach(k => document.addEventListener(k, () => setTimeout(H.check), true));
+$('#btn-save-now').onclick = () => $('#btn-save-video').click();
+setInterval(() => { $('#unsaved').hidden = S.savedVideo || !S.videoBlob; }, 300);
 setInterval(H.check, 400); // changes that finish later, such as loading a file
 $('#btn-undo').onclick = H.undo; $('#btn-redo').onclick = H.redo;
 window.addEventListener('keydown', e => {
