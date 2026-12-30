@@ -306,6 +306,7 @@ body.pip .float-head{display:flex}
     <div class="opts" id="screen-opts">
       <label><input type="checkbox" id="opt-voice" checked> Record my voice in its own file and turn it into notes</label>
       <label><input type="checkbox" id="opt-mic"> Also put my voice in the video</label>
+      <span class="size-ctl"><label for="film-rec">I play the film at</label><select id="film-rec"><option value="1">1×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select><span>while recording. It’s put back to real speed afterwards.</span></span>
     </div>
     <p class="file-warn" id="file-warn" hidden>You opened Screen Notes as a file, so Chrome asks for the microphone each time voice notes restart. Open it from a web address to make Chrome remember your answer. Keeping Screen Notes in its own window, not a tab next to the film, also helps.</p>
     <div class="start-row">
@@ -419,6 +420,7 @@ body.pip .float-head{display:flex}
             <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
           </select><button class="btn" id="btn-faster" type="button" aria-label="Faster">+</button>
         </span>
+        <span class="size-ctl"><label for="film-rev">Film was recorded at</label><select id="film-rev"><option value="1">1×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></span>
         <span class="spacer"></span>
         <button class="btn" id="btn-theater" type="button" aria-pressed="false">Bigger video <kbd data-k="bigger"></kbd></button>
       </div>
@@ -827,8 +829,25 @@ $('#keys-reset').onclick = () => {
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 // The speed you pick here wins. Video speed extensions change every video on a page and put their own speed back,
 // so the page keeps checking, and only gives way to the extension's own keys and buttons.
+// If the film was playing at 1.25x while it was recorded, the recording runs at 1/1.25 to look like real life.
+// Every speed on the page is the film's own speed; real() turns it into what the video element needs.
+const FILM = { rec: 1 };
+const FILMS = [1, 1.1, 1.25, 1.5, 1.75, 2];
+const real = w => w / FILM.rec;
+function setFilm(rec, byHand){
+  rec = FILMS.includes(+rec) ? +rec : 1;
+  if (byHand) savePref('screen-notes-film', rec);
+  $('#film-rec').value = String(FILMS.includes(+loadPref('screen-notes-film', 1)) ? +loadPref('screen-notes-film', 1) : 1);
+  $('#film-rev').value = String(rec);
+  if (rec === FILM.rec) return;
+  FILM.rec = rec; setSpeed(RATE.want); S.clips.forEach(c => c.blob = null); S.reel = null; // clips made before were at the other speed
+}
+function filmFor(name){ // the notes file knows best, then your usual setting for recordings made here
+  const f = S.filmNote; if (f && f.stem && name.startsWith(f.stem)) return f.rec;
+  return /^screen-notes-/.test(name) ? loadPref('screen-notes-film', 1) : 1;
+}
 const RATE = { want: 1, theirs: 0, fights: 0, since: 0, next: 0, told: false };
-function setSpeed(r){ RATE.want = r; RATE.theirs = 0; RATE.fights = 0; RATE.next = 0; player.defaultPlaybackRate = r; player.playbackRate = r; showSpeed(); }
+function setSpeed(r){ RATE.want = r; RATE.theirs = 0; RATE.fights = 0; RATE.next = 0; player.defaultPlaybackRate = real(r); player.playbackRate = real(r); showSpeed(); }
 function showSpeed(){
   const sel = $('#speed'), v = String(+RATE.want.toFixed(2)); let o = [...sel.options].find(x => x.value === v);
   sel.querySelectorAll('[data-odd]').forEach(x => { if (x !== o) x.remove(); });
@@ -838,14 +857,14 @@ function showSpeed(){
 }
 function stepSpeed(d){ const l = d > 0 ? SPEEDS.find(x => x > RATE.want + .001) : [...SPEEDS].reverse().find(x => x < RATE.want - .001); if (l) setSpeed(l); return RATE.want; }
 function holdSpeed(){
-  if (P.on && pv.playbackRate !== 1) pv.playbackRate = 1;
+  if (P.on && Math.abs(pv.playbackRate - real(1)) > .001) pv.playbackRate = real(1);
   const v = player.playbackRate, now = performance.now();
-  if (!S.videoUrl || Math.abs(v - RATE.want) < .001) return;
-  if (now - RATE.theirs < 700) { RATE.want = v; showSpeed(); return; }
+  if (!S.videoUrl || Math.abs(v - real(RATE.want)) < .001) return;
+  if (now - RATE.theirs < 700) { RATE.want = v * FILM.rec; showSpeed(); return; }
   if (now < RATE.next) return;
   if (now - RATE.since > 5000) { RATE.since = now; RATE.fights = 0; }
   if (++RATE.fights > 15) { RATE.next = now + 1000; if (!RATE.told) { RATE.told = true; toast('A Chrome extension keeps changing the video speed. Turn it off for this page if playback stutters.'); } }
-  player.playbackRate = RATE.want;
+  player.playbackRate = real(RATE.want);
 }
 setInterval(holdSpeed, 100);
 window.addEventListener('keydown', e => { if (/^[sdrgzx]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) RATE.theirs = performance.now(); }, true);
@@ -1372,7 +1391,7 @@ function pGo(i){
   P.i = i; P.done = false; const c = P.list[i];
   $('#p-note').textContent = c.caption || 'No note'; $('#p-meta').textContent = `Clip ${i + 1} of ${P.list.length} · ${[c.main, ...c.tags].join(', ')}`;
   $('#p-prev').disabled = !i; $('#p-next').disabled = i === P.list.length - 1;
-  pv.currentTime = c.start; pv.play().catch(() => pv.addEventListener('seeked', () => pv.play().catch(() => {}), { once: true }));
+  pv.playbackRate = real(1); pv.currentTime = c.start; pv.play().catch(() => pv.addEventListener('seeked', () => pv.play().catch(() => {}), { once: true }));
 }
 function present(){
   P.list = presentList(); if (!P.list.length || !S.videoUrl) return;
@@ -1629,7 +1648,7 @@ function setVideo(fileOrBlob, name){
   S.videoName = name;
   S.clips.forEach(c => c.blob = null); S.reel = null;
   player.src = S.videoUrl;
-  setSpeed(1);
+  setFilm(filmFor(name)); setSpeed(1);
   fixDuration(player);
 }
 
@@ -1834,6 +1853,10 @@ $('#btn-back').onclick = () => seekBy(-SET.skip);
 $('#btn-fwd').onclick = () => seekBy(SET.skip);
 $('#btn-play').onclick = () => player.paused ? player.play().catch(() => {}) : player.pause();
 $('#speed').onchange = () => setSpeed(Number($('#speed').value));
+$('#film-rec').onchange = e => { savePref('screen-notes-film', +e.target.value); };
+$('#film-rev').onchange = e => { if (S.exporting) { e.target.value = String(FILM.rec); toast('Wait for your clips to finish first.'); return; }
+  setFilm(e.target.value, true); if (S.filmNote) S.filmNote.rec = FILM.rec; S.savedNotes = false; renderClips(); toast(FILM.rec === 1 ? 'Playing exactly as recorded' : '1× is now real speed, here and in your clips'); };
+setFilm(1);
 $('#btn-slower').onclick = () => stepSpeed(-1); $('#btn-faster').onclick = () => stepSpeed(1);
 $('#search').addEventListener('input', () => { renderNotesList(); renderClips(); });
 $('#search').addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#search').value) { $('#search').value = ''; renderNotesList(); renderClips(); } else $('#search').blur(); } });
@@ -2218,7 +2241,7 @@ async function recordSegments(segs, onProgress, signal){
       await limit(new Promise(r => { v.addEventListener('seeked', r, { once: true }); v.currentTime = seg.start; }), 15000, 'the video would not jump to the clip');
       cancelAnimationFrame(raf); draw();
       if (i === 0) rec.start(500); else rec.resume();
-      await limit(v.play(), 10000, 'the video would not play');
+      v.playbackRate = real(1); await limit(v.play(), 10000, 'the video would not play');
       let last = v.currentTime, moved = performance.now();
       while (!v.ended && v.currentTime < seg.end) {
         await limit(new Promise(r => setTimeout(r, 40)), 60000, 'the timer stopped');
@@ -2226,7 +2249,7 @@ async function recordSegments(segs, onProgress, signal){
           rec.pause(); v.pause(); const was = $('#export-msg').textContent; exportMsg('Paused. Come back to this tab to keep making videos.');
           await limit(shown(), 864e5, 'hidden'); exportMsg(was); rec.resume(); await limit(v.play(), 10000, 'the video would not play'); moved = performance.now();
         }
-        if (v.playbackRate !== 1) v.playbackRate = 1; // speed extensions change every video on a page
+        if (Math.abs(v.playbackRate - real(1)) > .001) v.playbackRate = real(1); // speed extensions change every video on a page
         const now = performance.now();
         if (v.currentTime !== last) { last = v.currentTime; moved = now; }
         else if (now - moved > 12000) throw new Error('the video stopped playing');
@@ -2250,6 +2273,27 @@ async function recordSegments(segs, onProgress, signal){
 // Fast way: read only the frames each clip needs, add the caption and write the clip, without playing it.
 // Uses Mediabunny and the computer's own video chip. If it can't, recordSegments does it in real time.
 let MB = null, slowOnly = false;
+// Make sound longer without lowering the voices (WSOLA): overlap short slices, each lined up with the one before.
+function stretch(chs, rate, by){
+  const n = chs[0].length, N = Math.round(rate * .06) & ~1, hop = N / 2, look = Math.round(rate * .012), out = Math.round(n * by);
+  const res = chs.map(() => new Float32Array(out + N)), mix = new Float32Array(n), win = new Float32Array(N);
+  for (const c of chs) for (let i = 0; i < n; i++) mix[i] += c[i];
+  for (let i = 0; i < N; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / N);
+  let prev = -1;
+  for (let o = 0; o < out; o += hop) {
+    const aim = Math.round(o / by); let at = aim;
+    if (prev >= 0) {
+      const next = prev + hop; let best = -Infinity;
+      const score = (p, step) => { let a = 0, e = 1e-6; for (let i = 0; i < hop; i += step) { const x = mix[p + i] || 0; a += x * (mix[next + i] || 0); e += x * x; } return a / Math.sqrt(e); };
+      for (let p = Math.max(0, aim - look); p <= aim + look; p += 6) { const v = score(p, 8); if (v > best) { best = v; at = p; } }
+      best = -Infinity; const mid = at;
+      for (let p = Math.max(0, mid - 6); p <= mid + 6; p++) { const v = score(p, 3); if (v > best) { best = v; at = p; } }
+    }
+    for (let c = 0; c < chs.length; c++) for (let i = 0; i < N; i++) res[c][o + i] += (chs[c][at + i] || 0) * (o === 0 && i < hop ? 1 : win[i]);
+    prev = at;
+  }
+  return res.map(r => r.subarray(0, out));
+}
 async function cutSegments(segs, onProgress, signal){
   if (!window.VideoEncoder || !window.VideoDecoder || !S.videoFile) throw new Error('no fast mode here');
   let beat = performance.now(), guard, output, input, over = false;
@@ -2275,7 +2319,7 @@ async function cutSegments(segs, onProgress, signal){
     }
     await output.start();
     const frames = new MB.CanvasSink(vt, { width: W, height: H, fit: 'fill', poolSize: 2 });
-    const total = segs.reduce((a, x) => a + x.end - x.start, 0) || 1; let base = 0;
+    const slow = FILM.rec, total = segs.reduce((a, x) => a + x.end - x.start, 0) * slow || 1; let base = 0;
     for (const seg of segs) {
       const len = seg.end - seg.start;
       const video = async () => {
@@ -2285,14 +2329,15 @@ async function cutSegments(segs, onProgress, signal){
           const from = Math.max(f.timestamp, seg.start) - seg.start, to = Math.min(f.timestamp + (f.duration || 1/30), seg.end) - seg.start;
           if (to <= from) continue;
           ctx.drawImage(f.canvas, 0, 0, W, H); if (seg.showCaption && seg.caption) drawCaption(ctx, W, H, seg.caption);
-          await vs.add(base + from, to - from); onProgress((base + from) / total);
+          await vs.add(base + from * slow, (to - from) * slow); onProgress((base + from * slow) / total);
         }
         if (!any) throw new Error('no picture found at that time');
       };
       const audio = async () => {
         if (!as) return;
-        let done = 0, rate = 0, ch = 0;
-        const blank = async s => { const n = Math.round(s * rate); if (n > 0) { await as.add(new AudioBuffer({ length: n, sampleRate: rate, numberOfChannels: ch })); done += n / rate; } };
+        let done = 0, rate = 0, ch = 0; const held = [];
+        const put = b => slow === 1 ? as.add(b) : void held.push(b);
+        const blank = async s => { const n = Math.round(s * rate); if (n > 0) { await put(new AudioBuffer({ length: n, sampleRate: rate, numberOfChannels: ch })); done += n / rate; } };
         for await (const { buffer: b, timestamp: t } of sound.buffers(seg.start, seg.end)) {
           check(); rate = b.sampleRate; ch = b.numberOfChannels;
           if (t - seg.start - done > .02) await blank(t - seg.start - done);
@@ -2300,12 +2345,19 @@ async function cutSegments(segs, onProgress, signal){
           if (y <= x) continue;
           let part = b;
           if (x > 0 || y < b.length) { part = new AudioBuffer({ length: y - x, sampleRate: rate, numberOfChannels: ch }); for (let c = 0; c < ch; c++) part.copyToChannel(b.getChannelData(c).subarray(x, y), c); }
-          await as.add(part); done += part.length / rate;
+          await put(part); done += part.length / rate;
         }
         if (rate) await blank(len - done);
+        if (!held.length) return;
+        const size = held.reduce((a, b) => a + b.length, 0), all = Array.from({ length: ch }, (_, c) => { const a = new Float32Array(size); let p = 0; held.forEach(b => { a.set(b.getChannelData(c), p); p += b.length; }); return a; });
+        const long = stretch(all, rate, slow); check();
+        for (let p = 0; p < long[0].length; p += rate) {
+          const b = new AudioBuffer({ length: Math.min(rate, long[0].length - p), sampleRate: rate, numberOfChannels: ch });
+          long.forEach((a, c) => b.copyToChannel(a.subarray(p, p + b.length), c)); await as.add(b); check();
+        }
       };
       await Promise.all([video(), audio()]);
-      base += len;
+      base += len * slow;
     }
     check(); await output.finalize();
     const blob = new Blob([output.target.buffer], { type: 'video/mp4' });
@@ -2376,7 +2428,7 @@ $('#btn-save-notes').onclick = () => {
   const base = S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`;
   const data = { app: 'screen-notes', version: 4, video: S.videoName || null, savedAt: new Date().toISOString(),
                  notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
-                 subcategories: OWN, words: LEARN.words, corrections: LEARN.fixes,
+                 filmSpeed: FILM.rec, subcategories: OWN, words: LEARN.words, corrections: LEARN.fixes,
                  clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, main: c.main, tags: c.tags, showCaption: c.showCaption })) };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${base}-notes.json`);
   S.savedNotes = true;
@@ -2405,6 +2457,7 @@ async function loadNotesFile(f){
     const arr = Array.isArray(j) ? j : (j.notes || []);
     notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
     (Array.isArray(j.subcategories) ? j.subcategories : []).forEach(addSub);
+    if (FILMS.includes(j.filmSpeed)) { S.filmNote = { stem: String(j.video || '').replace(/\.[^.]+$/, ''), rec: j.filmSpeed }; if (S.videoUrl && !S.exporting) setFilm(j.filmSpeed); }
     strs(j.words, 40).forEach(w => addWord(w)); (Array.isArray(j.corrections) ? j.corrections : []).filter(okFix).forEach(f => { if (!LEARN.fixes.some(x => x.from === plain(f.from).join(' '))) addFix(f.from, f.to); }); saveLearn();
     clips = (j.clips || []).filter(c => c && isFinite(c.start) && isFinite(c.end))
       .map(c => ({ start: +c.start, end: +c.end, caption: String(c.caption || ''), tags: (Array.isArray(c.tags) ? c.tags.filter(t => subNames().includes(t)) : tagsFor(String(c.caption || ''))), main: MAINS.includes(c.main) ? c.main : mainFor(String(c.caption || '')), showCaption: c.showCaption !== false }));

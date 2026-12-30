@@ -14,4 +14,6 @@ Learned words can be shared with a link or saved as a backup file from **My word
 
 Clips are cut with [Mediabunny](https://mediabunny.dev) (MPL-2.0) without playing the video, and several clips download as one zip file.
 
+If the film was playing faster while you recorded it, choose that speed and Screen Notes plays, presents and cuts clips at real speed, with voices at their normal pitch.
+
 Everything runs in your browser. Recordings, notes and clips stay on your computer; nothing is uploaded. Works best in Chrome or Edge on a computer.
