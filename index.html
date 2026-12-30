@@ -245,6 +245,11 @@ body.pip .float-head{display:flex}
 #export-msg{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px}#export-msg.bad{border-color:var(--rec)}
 .note{position:relative}.n-actions{position:absolute;right:4px;top:4px;padding:0;background:var(--sunk);border-radius:6px}
 @media (hover:none){.note{flex-wrap:wrap}.n-actions{position:static;width:100%;justify-content:flex-end;background:none}}
+/* undo stays in view while you scroll */
+.undo{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.undo .btn{min-height:40px}.undo .btn:disabled{opacity:.4}
+body:has(.undo:not([hidden])){padding-bottom:96px}
+@media (max-width:900px){body:has(.undo:not([hidden])) .toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
 /* Film room: categories, playlist order, notes from a voice memo */
 .cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
 .catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -537,6 +542,7 @@ body.pip .float-head{display:flex}
   </div>
 </dialog>
 
+<div class="undo" id="undo-bar" role="group" aria-label="Undo and redo" hidden><button class="btn" id="btn-undo" type="button">Undo</button><button class="btn" id="btn-redo" type="button">Redo</button></div>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-undo" hidden>Undo</button></div>
 
 <template id="composer-tpl">
@@ -698,10 +704,12 @@ async function shareBlob(blob, name){
   catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Save the clip and send it instead.'); }
 }
 let toastTimer;
-function toast(text, undo){
+function toast(text, undo, own){
   $('#toast-text').textContent = text;
   $('#toast-undo').hidden = !undo;
-  $('#toast-undo').onclick = () => { undo(); $('#toast').hidden = true; };
+  // The message's Undo and the Undo button do the same thing, so pressing one after the other never brings a mistake back.
+  let step = null; if (undo && !own) setTimeout(() => { H.check(); step = H.past[H.past.length-1]; });
+  $('#toast-undo').onclick = () => { $('#toast').hidden = true; H.check(); if (step && step === H.past[H.past.length-1]) H.undo(); else undo(); };
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('#toast').hidden = true, undo ? 6000 : 2600);
@@ -1130,7 +1138,7 @@ $('#btn-start').onclick = async () => {
 
 function beginClock(kind){
   S.kind = kind; S.acc = 0; S.startedAt = performance.now(); S.mode = 'recording';
-  S.notes = []; S.clips = []; S.savedNotes = true; S.reel = null; S.selNotes.clear(); S.selClips.clear();
+  S.notes = []; S.clips = []; S.savedNotes = true; S.reel = null; S.selNotes.clear(); S.selClips.clear(); H.reset();
   if (kind === 'phone') S.recorder = null;
   stopVoiceNotes(); clearVoice();
   $('#preview').hidden = kind !== 'screen';
@@ -1279,7 +1287,7 @@ function learnFrom(before, after, skip){
   saveLearn();
   if (!got.length) return;
   const old = S.notes.filter(n => n.voice && !n.edited && n !== skip).map(n => [n, n.text]).filter(([n]) => { const t = useFixes(n.text); if (t === n.text) return false; n.text = t; return true; });
-  toast(`Learned: “${got[0][0]}” is “${got[0][1]}”${got.length > 1 ? ` and ${got.length - 1} more` : ''}.${old.length ? ` Fixed ${old.length} other ${old.length === 1 ? 'note' : 'notes'} too.` : ''}`, () => { LEARN = JSON.parse(was); saveLearn(); old.forEach(([n, t]) => n.text = t); rerender(); });
+  toast(`Learned: “${got[0][0]}” is “${got[0][1]}”${got.length > 1 ? ` and ${got.length - 1} more` : ''}.${old.length ? ` Fixed ${old.length} other ${old.length === 1 ? 'note' : 'notes'} too.` : ''}`, () => { LEARN = JSON.parse(was); saveLearn(); old.forEach(([n, t]) => n.text = t); rerender(); }, true);
 }
 function countWords(text){ // words you keep using in clips become words to listen for
   new Set(plain(text)).forEach(w => { if (w.length < 3 || /\d/.test(w) || COMMON.has(w) || TERMS.has(w)) return; LEARN.seen[w] = (LEARN.seen[w] || 0) + 1; if (LEARN.seen[w] === 3) addWord(w); });
@@ -2356,6 +2364,69 @@ const loader = $('#loader');
 ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (!$('#view-review').hidden) { e.preventDefault(); loader.classList.add('over'); } }));
 ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, () => loader.classList.remove('over')));
 document.addEventListener('drop', e => { if (!$('#view-review').hidden) { e.preventDefault(); handleFiles(e.dataTransfer.files); } });
+
+/* ---------- undo and redo ---------- */
+// Compares notes, clips and learned words with how they were, so every kind of change is covered in one place.
+const H = {
+  past: [], next: [], now: null,
+  snap(){
+    return { key: JSON.stringify([S.notes, S.clips.map(({ blob, ...c }) => c), LEARN.words, LEARN.fixes, OWN]),
+      notes: S.notes.map(n => ({ ...n })), clips: S.clips.map(c => ({ ...c, tags: [...c.tags] })), learn: JSON.stringify(LEARN), own: [...OWN], selNotes: [...S.selNotes], selClips: [...S.selClips] };
+  },
+  busy(){ return !!(V.run || S.exporting); },
+  check(){
+    if (H.busy()) { H.paint(); return; } // voice notes being written count as one step, once they are done
+    const s = H.snap();
+    if (H.now && s.key !== H.now.key) { H.now.label = H.name(H.now, s); H.past.push(H.now); if (H.past.length > 100) H.past.shift(); H.next = []; }
+    H.now = s; H.paint();
+  },
+  name(a, b){
+    const by = l => new Map(l.map(x => [x.id, x])), d = (x, y) => { const p = by(x), q = by(y); return { less: x.filter(i => !q.has(i.id)).length, more: y.filter(i => !p.has(i.id)).length, edit: y.filter(i => p.has(i.id) && JSON.stringify({ ...i, blob: 0 }) !== JSON.stringify({ ...p.get(i.id), blob: 0 })).length }; };
+    const n = d(a.notes, b.notes), c = d(a.clips, b.clips), many = (k, w) => k === 1 ? `a ${w}` : `${k} ${w}s`;
+    if (n.less && n.more) return 'loading notes';
+    if (n.less && n.edit) return 'combining notes';
+    if (n.less) return `deleting ${many(n.less, 'note')}`;
+    if (n.more) return `adding ${many(n.more, 'note')}`;
+    if (c.less) return `deleting ${many(c.less, 'clip')}`;
+    if (c.more) return `making ${many(c.more, 'clip')}`;
+    if (n.edit) return n.edit > 1 ? 'changing notes' : 'editing a note';
+    if (c.edit) return 'editing a clip';
+    if (a.clips.map(x => x.id).join() !== b.clips.map(x => x.id).join()) return 'moving clips';
+    return 'changing your words';
+  },
+  put(s){
+    if (S.editingClip) cancelEdit();
+    stopQueue(); S.previewEnd = null; S.typingPaused = false;
+    // keep a finished clip video when the clip itself is the same again
+    const have = new Map(S.clips.filter(c => c.blob).map(c => [c.id, c])), same = (a, b) => ['start', 'end', 'caption', 'showCaption'].every(k => a[k] === b[k]);
+    S.notes = s.notes.map(n => ({ ...n })); S.clips = s.clips.map(c => { const o = have.get(c.id); return { ...c, tags: [...c.tags], blob: c.blob || (o && same(o, c) ? o.blob : null) }; });
+    S.selNotes = new Set(s.selNotes); S.selClips = new Set(s.selClips); LEARN = JSON.parse(s.learn); OWN = [...s.own]; savePref('screen-notes-subs', OWN); saveLearn();
+    if (S.cat && !S.clips.some(c => c.main === S.cat) && !S.notes.some(n => mainFor(n.text) === S.cat)) S.cat = S.sub = '';
+    S.reel = null; S.savedNotes = false; renderLive(); if (!$('#view-review').hidden) renderReview(); paintDraftTags();
+    H.now = { ...H.snap() }; H.paint();
+  },
+  undo(){ H.check(); if (H.busy() || !H.past.length) return; const s = H.past.pop(); H.now.label = s.label; H.next.push(H.now); H.put(s); toast(`Undid ${s.label}`); },
+  redo(){ H.check(); if (H.busy() || !H.next.length) return; const s = H.next.pop(), l = s.label; H.now.label = l; H.past.push(H.now); H.put(s); toast(`Redid ${l}`); },
+  reset(){ H.past = []; H.next = []; H.now = null; },
+  paint(){
+    const u = H.past[H.past.length-1], r = H.next[H.next.length-1], b = H.busy();
+    $('#undo-bar').hidden = !$('#view-setup').hidden || !(u || r);
+    $('#btn-undo').disabled = !u || b; $('#btn-redo').disabled = !r || b;
+    $('#btn-undo').title = u ? `Undo ${u.label} (${MAC ? 'Cmd' : 'Ctrl'}+Z)` : ''; $('#btn-redo').title = r ? `Redo ${r.label} (${MAC ? 'Shift+Cmd' : 'Ctrl+Shift'}+Z)` : '';
+  }
+};
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+['click', 'change', 'keydown', 'pointerup', 'drop'].forEach(k => document.addEventListener(k, () => setTimeout(H.check), true));
+setInterval(H.check, 400); // changes that finish later, such as loading a file
+$('#btn-undo').onclick = H.undo; $('#btn-redo').onclick = H.redo;
+window.addEventListener('keydown', e => {
+  if (!(MAC ? e.metaKey : e.ctrlKey) || e.altKey || P.on || document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase(), redo = k === 'z' && e.shiftKey || k === 'y' && !MAC;
+  if (k !== 'z' && !redo) return;
+  // while typing, the browser's own undo works on the words in the box
+  const t = e.target; if (t && t.matches && t.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea') && t.value) return;
+  e.preventDefault(); e.stopPropagation(); redo ? H.redo() : H.undo();
+}, true);
 
 /* ---------- clock + safety ---------- */
 setInterval(() => {
