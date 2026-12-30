@@ -388,7 +388,7 @@ body.pip .float-head{display:flex}
           <label class="btn file-label">Choose notes file<input type="file" id="file-notes" accept=".json,.txt,application/json,text/plain"></label>
         </div>
       </div>
-      <video id="player" class="player" controls playsinline hidden></video>
+      <video id="player" class="player" controls controlslist="noplaybackrate" playsinline hidden></video>
       <p id="video-err" class="panel now" role="alert" style="border-color:var(--rec)" hidden></p>
       <div class="panel ready" id="ready" hidden><span id="ready-text"></span><button class="btn primary" id="btn-present" type="button">Present</button></div>
       <div class="panel voice" id="voice">
@@ -413,12 +413,12 @@ body.pip .float-head{display:flex}
         <button class="btn" id="btn-back" type="button">−5s <kbd data-k="back"></kbd></button>
         <button class="btn" id="btn-play" type="button">Play <kbd data-k="play"></kbd></button>
         <button class="btn" id="btn-fwd" type="button">+5s <kbd data-k="forward"></kbd></button>
-        <label class="size-ctl" for="speed">Speed
+        <span class="size-ctl"><label for="speed">Speed</label><button class="btn" id="btn-slower" type="button" aria-label="Slower">−</button>
           <select id="speed">
             <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option>
             <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
-          </select>
-        </label>
+          </select><button class="btn" id="btn-faster" type="button" aria-label="Faster">+</button>
+        </span>
         <span class="spacer"></span>
         <button class="btn" id="btn-theater" type="button" aria-pressed="false">Bigger video <kbd data-k="bigger"></kbd></button>
       </div>
@@ -825,7 +825,31 @@ $('#keys-reset').onclick = () => {
 };
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
-function setSpeed(r){ player.playbackRate = r; $('#speed').value = String(r); }
+// The speed you pick here wins. Video speed extensions change every video on a page and put their own speed back,
+// so the page keeps checking, and only gives way to the extension's own keys and buttons.
+const RATE = { want: 1, theirs: 0, fights: 0, since: 0, next: 0, told: false };
+function setSpeed(r){ RATE.want = r; RATE.theirs = 0; RATE.fights = 0; RATE.next = 0; player.defaultPlaybackRate = r; player.playbackRate = r; showSpeed(); }
+function showSpeed(){
+  const sel = $('#speed'), v = String(+RATE.want.toFixed(2)); let o = [...sel.options].find(x => x.value === v);
+  sel.querySelectorAll('[data-odd]').forEach(x => { if (x !== o) x.remove(); });
+  if (!o) { o = new Option(v + '×', v); o.dataset.odd = 1; sel.add(o, [...sel.options].find(x => +x.value > +v) || null); }
+  if (sel.value !== v) sel.value = v;
+  $('#btn-slower').disabled = RATE.want <= SPEEDS[0]; $('#btn-faster').disabled = RATE.want >= SPEEDS[SPEEDS.length-1];
+}
+function stepSpeed(d){ const l = d > 0 ? SPEEDS.find(x => x > RATE.want + .001) : [...SPEEDS].reverse().find(x => x < RATE.want - .001); if (l) setSpeed(l); return RATE.want; }
+function holdSpeed(){
+  if (P.on && pv.playbackRate !== 1) pv.playbackRate = 1;
+  const v = player.playbackRate, now = performance.now();
+  if (!S.videoUrl || Math.abs(v - RATE.want) < .001) return;
+  if (now - RATE.theirs < 700) { RATE.want = v; showSpeed(); return; }
+  if (now < RATE.next) return;
+  if (now - RATE.since > 5000) { RATE.since = now; RATE.fights = 0; }
+  if (++RATE.fights > 15) { RATE.next = now + 1000; if (!RATE.told) { RATE.told = true; toast('A Chrome extension keeps changing the video speed. Turn it off for this page if playback stutters.'); } }
+  player.playbackRate = RATE.want;
+}
+setInterval(holdSpeed, 100);
+window.addEventListener('keydown', e => { if (/^[sdrgzx]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) RATE.theirs = performance.now(); }, true);
+window.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('vsc-controller, .vsc-controller')) RATE.theirs = performance.now(); }, true);
 function seekBy(d){ if (!S.videoUrl) return; const t = Math.max(0, Math.min((player.duration || 1e9), player.currentTime + d)); if (S.previewEnd != null && (t < S.previewStart - 0.5 || t > S.previewEnd)) S.previewEnd = null; player.currentTime = t; }
 
 function runAction(id){
@@ -844,8 +868,7 @@ function runAction(id){
     case 'forward': case 'forwardT': seekBy(SET.skip); return true;
     case 'play': case 'playT': S.typingPaused = false; player.paused ? player.play().catch(() => {}) : player.pause(); return true;
     case 'slower': case 'faster': {
-      const i = SPEEDS.indexOf(player.playbackRate), j = Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 3 : i) + (id === 'faster' ? 1 : -1)));
-      setSpeed(SPEEDS[j]); toast(`Speed ${SPEEDS[j]}×`); return true;
+      toast(`Speed ${stepSpeed(id === 'faster' ? 1 : -1)}×`); return true;
     }
     case 'prevNote': case 'nextNote': {
       const t = player.currentTime, ns = sorted();
@@ -1804,11 +1827,14 @@ player.addEventListener('seeking', () => {
 });
 player.addEventListener('play', () => $('#btn-play').firstChild.textContent = 'Pause ');
 player.addEventListener('pause', () => $('#btn-play').firstChild.textContent = 'Play ');
-player.addEventListener('ratechange', () => { $('#speed').value = String(player.playbackRate); });
+// caught first and kept from extensions, so they have nothing to react to
+window.addEventListener('ratechange', e => { if (e.target === player || e.target === pv) { e.stopImmediatePropagation(); holdSpeed(); } }, true);
+player.addEventListener('play', holdSpeed);
 $('#btn-back').onclick = () => seekBy(-SET.skip);
 $('#btn-fwd').onclick = () => seekBy(SET.skip);
 $('#btn-play').onclick = () => player.paused ? player.play().catch(() => {}) : player.pause();
 $('#speed').onchange = () => setSpeed(Number($('#speed').value));
+$('#btn-slower').onclick = () => stepSpeed(-1); $('#btn-faster').onclick = () => stepSpeed(1);
 $('#search').addEventListener('input', () => { renderNotesList(); renderClips(); });
 $('#search').addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#search').value) { $('#search').value = ''; renderNotesList(); renderClips(); } else $('#search').blur(); } });
 
