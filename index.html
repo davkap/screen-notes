@@ -260,6 +260,20 @@ body.pip .float-head{display:flex}
 .named input,.reel-name input{flex:1 1 200px;min-width:0;font:16px var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
 .named small{flex-basis:100%;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .reel-name{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px}
+@media (hover:hover){#review-notes .n-actions{right:80px}}
+/* picking things to combine is separate from ticking the ones to keep */
+:root{--comb:#b3470b;--comb-ink:#fff}:root[data-theme="dark"]{--comb:#ff9a5c;--comb-ink:#1d1006}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--comb:#ff9a5c;--comb-ink:#1d1006}}
+.n-comb{flex:none;border:1px solid var(--line);background:none;color:var(--muted);border-radius:6px;font:500 12px var(--sans);padding:4px 8px;margin:6px 6px 0 0;min-height:28px;cursor:pointer}
+.n-comb:hover{color:var(--ink);border-color:var(--muted)}
+.n-comb[aria-pressed="true"],.clip-btns .comb[aria-pressed="true"]{background:var(--comb);border-color:var(--comb);color:var(--comb-ink)}
+.note.picked,.clip.picked{outline:2px dashed var(--comb);outline-offset:-2px}
+.comb-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:46;width:max-content;max-width:calc(100% - 32px);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:center;padding:10px 14px;background:var(--surface);border:2px solid var(--comb);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.28);font-size:14px}
+.comb-bar .btn.go{background:var(--comb);border-color:var(--comb);color:var(--comb-ink)}
+.comb-bar small{flex-basis:100%;text-align:center;font-size:13px;color:var(--muted)}
+body:has(.comb-bar:not([hidden])){padding-bottom:150px}
+body:has(.comb-bar:not([hidden])) .toast{bottom:calc(130px + env(safe-area-inset-bottom,0px))}
+@media (max-width:600px){.comb-bar{bottom:calc(84px + env(safe-area-inset-bottom,0px));width:calc(100% - 32px)}body:has(.comb-bar:not([hidden])) .toast{bottom:calc(220px + env(safe-area-inset-bottom,0px))}}
 /* Film room: categories, playlist order, notes from a voice memo */
 .cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
 .catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -514,7 +528,6 @@ body.pip .float-head{display:flex}
       <div class="selbar notes-sel" id="note-selbar" hidden>
         <label><input type="checkbox" id="note-selall"> <span id="note-selall-label">Select all shown</span></label>
         <span class="spacer"></span>
-        <button class="btn sm" id="btn-combine" type="button" hidden>Combine</button>
         <button class="btn sm primary" id="btn-clips-from-notes" type="button" disabled>Make clips</button>
       </div>
       <ul class="notes" id="review-notes"></ul>
@@ -560,6 +573,7 @@ body.pip .float-head{display:flex}
   </div>
 </dialog>
 
+<div class="comb-bar" id="comb-bar" role="group" aria-label="Combine" hidden><span id="comb-text" role="status"></span><button class="btn go" id="comb-go" type="button">Combine</button><button class="btn" id="comb-reel" type="button">Join as one video</button><button class="btn" id="comb-no" type="button">Clear picks</button><small id="comb-hint" hidden></small></div>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-undo" hidden>Undo</button></div>
 
 <template id="composer-tpl">
@@ -927,7 +941,7 @@ function show(view){
   $('#view-review').hidden = view !== 'review';
   $('#tab-record').setAttribute('aria-current', view !== 'review');
   $('#tab-review').setAttribute('aria-current', view === 'review');
-  $('#tab-review').disabled = view === 'live';
+  $('#tab-review').disabled = view === 'live'; if (view !== 'review') $('#comb-bar').hidden = true;
   if (view === 'review') renderReview();
 }
 $('#tab-record').onclick = () => { if (S.mode === 'idle') show('setup'); else show('live'); };
@@ -1725,25 +1739,68 @@ function findSplits(){ // a note with a category, then short pauses, then more w
   return out;
 }
 function combine(groups){
-  const notes = S.notes.map(n => ({ ...n })), clips = S.clips.map(c => ({ ...c })), sel = [...S.selClips]; let gone = 0;
+  const notes = S.notes.map(n => ({ ...n })), clips = S.clips.map(c => ({ ...c })), sel = [...S.selClips], ticks = [...S.selNotes]; let gone = 0;
   const clipOf = (n, text) => S.clips.filter(c => c.caption === text && Math.abs(c.start - Math.max(0, n.t - SET.lead)) < .2);
   groups.forEach(g => {
     const first = g[0], was = first.text, mine = clipOf(first, was);
+    if (g.some(n => S.selNotes.has(n.id))) S.selNotes.add(first.id); // still ticked if any part was
+    const kept = g.some(n => clipOf(n, n.text).some(c => S.selClips.has(c.id)));
     g.slice(1).forEach(n => { first.text = joinText(first.text, n.text);
       clipOf(n, n.text).forEach(c => { if (mine.length) S.clips.splice(S.clips.indexOf(c), 1); else { c.start = Math.max(0, Math.round((first.t - SET.lead)*10)/10); mine.push(c); c.blob = null; } });
       S.notes.splice(S.notes.indexOf(n), 1); gone++; });
     first.edited = true;
+    if (kept && mine[0]) S.selClips.add(mine[0].id);
     mine.forEach(c => { if (c.caption !== first.text) Object.assign(c, { caption: first.text, ...noteCats(first), blob: null }); });
   });
-  S.selNotes.clear(); S.savedNotes = false; S.reel = null; renderNotesList(); renderClips();
-  toast(`Combined ${gone + groups.length} notes into ${groups.length}`, () => { S.notes = notes; S.clips = clips; S.selClips = new Set(sel); renderNotesList(); renderClips(); });
+  S.savedNotes = false; S.reel = null; renderNotesList(); renderClips();
+  toast(`Combined ${gone + groups.length} notes into ${groups.length}`, () => { S.notes = notes; S.clips = clips; S.selClips = new Set(sel); S.selNotes = new Set(ticks); renderNotesList(); renderClips(); });
 }
-$('#btn-combine').onclick = () => { const g = sorted().filter(n => S.selNotes.has(n.id)); if (g.length > 1) combine([g]); };
+
+/* ---------- picks to combine ---------- */
+// Kept apart from the keep ticks, so combining two never means unticking the rest.
+const PICK = { kind: '', ids: new Set() };
+function pickToggle(kind, id){
+  if (PICK.kind !== kind) { PICK.kind = kind; PICK.ids.clear(); }
+  PICK.ids.has(id) ? PICK.ids.delete(id) : PICK.ids.add(id);
+  const at = document.activeElement && document.activeElement.closest('[data-id]') ? id : null;
+  renderNotesList(); renderClips();
+  if (at != null) { const b = document.querySelector(`${kind === 'note' ? '#review-notes .note' : '#clips .clip'}[data-id="${at}"] ${kind === 'note' ? '.n-comb' : '.comb'}`); if (b) b.focus({ preventScroll: true }); }
+}
+function picked(kind, id){ return PICK.kind === kind && PICK.ids.has(id); }
+function picks(){ return PICK.kind === 'note' ? sorted().filter(n => PICK.ids.has(n.id)) : S.clips.filter(c => PICK.ids.has(c.id)); }
+const MAXCLIP = 90; // seconds one combined clip may run
+function paintPicks(){
+  const have = new Set((PICK.kind === 'note' ? S.notes : S.clips).map(x => x.id)); [...PICK.ids].forEach(i => { if (!have.has(i)) PICK.ids.delete(i); });
+  const l = picks(), k = l.length, clip = PICK.kind === 'clip';
+  $('#comb-bar').hidden = !k || $('#view-review').hidden; if (!k) return;
+  $('#comb-text').textContent = k === 1 ? `1 ${PICK.kind} picked. Pick another to combine.` : `${k} ${PICK.kind}s picked`;
+  const from = clip ? Math.min(...l.map(c => c.start)) : 0, to = clip ? Math.max(...l.map(c => c.end)) : 0, long = clip && to - from > MAXCLIP;
+  $('#comb-go').hidden = k < 2; $('#comb-go').disabled = long || !!S.exporting; $('#comb-go').textContent = clip ? 'Combine into one clip' : `Combine ${k} notes`;
+  $('#comb-reel').hidden = !clip || k < 2; $('#comb-reel').disabled = !!S.exporting;
+  $('#comb-hint').hidden = !clip || k < 2;
+  $('#comb-hint').textContent = long ? 'These are too far apart for one clip. Join them as one video to skip what’s in between.' : `One clip would run ${fmt(from)} to ${fmt(to)}, including anything in between.`;
+}
+function clearPicks(){ PICK.ids.clear(); renderNotesList(); renderClips(); }
+function combineClips(l){
+  l = [...l].sort((a, b) => a.start - b.start); const first = l[0], ids = new Set(l.slice(1).map(c => c.id)), keep = l.some(c => S.selClips.has(c.id));
+  const was = S.clips.map(c => ({ ...c })), sel = [...S.selClips];
+  if (S.editingClip && l.includes(S.editingClip)) cancelEdit();
+  stopQueue();
+  const best = l.find(c => c.main !== 'Unsorted') || first;
+  first.caption = l.slice(1).reduce((t, c) => !t ? c.caption : c.caption ? joinText(t, c.caption) : t, first.caption);
+  first.end = Math.max(...l.map(c => c.end)); first.main = best.main; first.tags = [...new Set(l.flatMap(c => c.tags))]; first.showCaption = l.some(c => c.showCaption); first.blob = null;
+  S.clips = S.clips.filter(c => !ids.has(c.id)); ids.forEach(i => S.selClips.delete(i)); if (keep) S.selClips.add(first.id);
+  S.reel = null; S.savedNotes = false; clearPicks();
+  toast(`Combined ${l.length} clips into one`, () => { S.clips = was; S.selClips = new Set(sel); renderClips(); });
+}
+$('#comb-go').onclick = () => { const l = picks(); if (l.length < 2) return; if (PICK.kind === 'clip') combineClips(l); else { PICK.ids.clear(); combine([l]); } };
+$('#comb-reel').onclick = async () => { const l = picks(); if (l.length < 2 || S.exporting) return; PICK.ids.clear(); await makeReel(l, 'picks'); };
+$('#comb-no').onclick = clearPicks;
 $('#btn-splits').onclick = () => combine(findSplits());
 function paintNoteSel(){
   const sp = V.run ? [] : findSplits(), cnt = sp.reduce((a, g) => a + g.length, 0);
   $('#split-bar').hidden = !sp.length; $('#split-text').textContent = `${cnt} notes look like ${sp.length === 1 ? 'one note' : sp.length + ' notes'} split up by pauses.`;
-  $('#btn-combine').hidden = S.selNotes.size < 2; $('#btn-combine').textContent = `Combine ${S.selNotes.size}`;
+  paintPicks();
   const ns = S.shownNotes || [], q = $('#search').value.trim();
   [...S.selNotes].forEach(id => { if (!S.notes.some(n => n.id === id)) S.selNotes.delete(id); });
   $('#note-selbar').hidden = !S.videoUrl || !S.notes.length;
@@ -1795,7 +1852,7 @@ function noteItem(n, q, inReview){
   const li = document.createElement('li'); li.className = 'note'; li.dataset.id = n.id;
   if (inReview) {
     const chk = document.createElement('input'); chk.name = 'field-1'; chk.type = 'checkbox'; chk.className = 'n-check';
-    chk.checked = S.selNotes.has(n.id); chk.setAttribute('aria-label', 'Select note');
+    chk.checked = S.selNotes.has(n.id); chk.setAttribute('aria-label', 'Keep note'); chk.title = 'Tick the notes you want to turn into clips';
     chk.onchange = () => { chk.checked ? S.selNotes.add(n.id) : S.selNotes.delete(n.id); paintNoteSel(); };
     li.append(chk);
   }
@@ -1826,7 +1883,12 @@ function noteItem(n, q, inReview){
     S.notes.splice(S.notes.indexOf(n), 1); S.savedNotes = false; rerender();
     toast('Note deleted', () => { S.notes.push(n); rerender(); });
   }));
-  li.append(jump, actions);
+  li.append(jump);
+  if (inReview && S.notes.length > 1) {
+    const on = picked('note', n.id), b = document.createElement('button'); b.type = 'button'; b.className = 'n-comb'; b.textContent = on ? 'Picked' : 'Combine'; b.title = 'Pick notes to combine. Your ticks stay as they are.'; b.setAttribute('aria-pressed', on);
+    b.onclick = () => pickToggle('note', n.id); li.classList.toggle('picked', on); li.append(b);
+  }
+  li.append(actions);
   return li;
 }
 function rerender(){ renderLive(); if (!$('#view-review').hidden) renderNotesList(); }
@@ -2038,7 +2100,7 @@ function renderClips(){
     if (grouped && (!k0 || shown[k0-1].main !== c.main)) { const h = document.createElement('li'); h.className = 'clip-group'; h.textContent = c.main; list.append(h); }
     const li = document.createElement('li'); li.className = 'clip' + (S.selClips.has(c.id) ? ' selected' : '') + (S.playingId === c.id ? ' playing' : ''); li.dataset.id = c.id;
     const chk = document.createElement('input'); chk.name = 'field-3'; chk.type = 'checkbox'; chk.className = 'c-check';
-    chk.checked = S.selClips.has(c.id); chk.setAttribute('aria-label', `Select clip ${i + 1}`);
+    chk.checked = S.selClips.has(c.id); chk.setAttribute('aria-label', `Keep clip ${i + 1}`); chk.title = 'Tick the clips you want to keep';
     chk.onchange = () => { chk.checked ? S.selClips.add(c.id) : S.selClips.delete(c.id); renderClips(); };
     const num = document.createElement('span'); num.className = 'clip-num'; num.textContent = String(i + 1).padStart(2, '0');
     const body = document.createElement('div'); body.className = 'clip-body';
@@ -2062,6 +2124,7 @@ function renderClips(){
       up.disabled = !k; dn.disabled = k === shown.length - 1; up.setAttribute('aria-label', 'Move earlier'); dn.setAttribute('aria-label', 'Move later');
       if (S.exporting) up.disabled = dn.disabled = gr.disabled = true;
       mk('Play', () => { S.queue = null; startClip(c); });
+      if (S.clips.length > 1) { const on = picked('clip', c.id), b = mk(on ? 'Picked' : 'Combine', () => pickToggle('clip', c.id), 'comb'); b.setAttribute('aria-pressed', on); b.title = 'Pick clips to combine. Your ticks stay as they are.'; b.disabled = !!S.exporting; li.classList.toggle('picked', on); }
       mk('Edit', () => {
         S.editingClip = c; draft.start = c.start; draft.end = c.end; draft.tags = [...c.tags]; draft.main = c.main;
         $('#clip-caption').value = c.caption; $('#clip-showcap').checked = c.showCaption;
@@ -2087,7 +2150,7 @@ function renderClips(){
     const li = document.createElement('li'); li.className = 'empty'; li.textContent = `No clips match “${$('#search').value.trim()}”.`; list.append(li);
   }
 
-  paintReady();
+  paintReady(); paintPicks();
   // selection bar
   const has = S.clips.length > 0;
   $('#clip-selbar').hidden = !has;
@@ -2556,6 +2619,7 @@ const H = {
     if (n.less && n.edit) return 'combining notes';
     if (n.less) return `deleting ${many(n.less, 'note')}`;
     if (n.more) return `adding ${many(n.more, 'note')}`;
+    if (c.less && c.edit) return 'combining clips';
     if (c.less) return `deleting ${many(c.less, 'clip')}`;
     if (c.more) return `making ${many(c.more, 'clip')}`;
     if (n.edit) return n.edit > 1 ? 'changing notes' : 'editing a note';
