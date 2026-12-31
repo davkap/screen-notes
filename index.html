@@ -256,6 +256,10 @@ body.pip .float-head{display:flex}
   .review .notes-panel{top:68px;max-height:calc(100vh - 80px)}
 }
 @media (max-width:600px){body:has(.undo:not([hidden])){padding-bottom:96px} body:has(.undo:not([hidden])) .toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
+.named{padding:10px 16px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.named label{font-weight:600;font-size:14px}
+.named input,.reel-name input{flex:1 1 200px;min-width:0;font:16px var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.named small{flex-basis:100%;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.reel-name{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px}
 /* Film room: categories, playlist order, notes from a voice memo */
 .cats{display:flex;gap:6px;flex-wrap:wrap}.cats:empty{display:none}
 .catbox{display:grid;gap:8px}.catbox:empty{display:none!important}.catbox .cats+.cats button{font-size:12px;padding:4px 9px}.notes-panel .catbox{padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -306,6 +310,7 @@ body.pip .float-head{display:flex}
     <div class="opts" id="screen-opts">
       <label><input type="checkbox" id="opt-voice" checked> Record my voice in its own file and turn it into notes</label>
       <label><input type="checkbox" id="opt-mic"> Also put my voice in the video</label>
+      <span class="named" style="padding:0;flex:1 1 100%"><label for="title-rec">Film name</label><input id="title-rec" maxlength="80" autocomplete="off" placeholder="Optional, such as Griffins practice Dec 31"></span>
       <span class="size-ctl"><label for="film-rec">I play the film at</label><select id="film-rec"><option value="1">1×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select><span>while recording. It’s put back to real speed afterwards.</span></span>
     </div>
     <p class="file-warn" id="file-warn" hidden>You opened Screen Notes as a file, so Chrome asks for the microphone each time voice notes restart. Open it from a web address to make Chrome remember your answer. Keeping Screen Notes in its own window, not a tab next to the film, also helps.</p>
@@ -389,6 +394,7 @@ body.pip .float-head{display:flex}
           <label class="btn file-label">Choose notes file<input type="file" id="file-notes" accept=".json,.txt,application/json,text/plain"></label>
         </div>
       </div>
+      <div class="panel named" id="named"><label for="title-rev">Film name</label><input id="title-rev" maxlength="80" autocomplete="off" placeholder="Name this film"><small id="title-hint"></small></div>
       <video id="player" class="player" controls controlslist="noplaybackrate" playsinline hidden></video>
       <p id="video-err" class="panel now" role="alert" style="border-color:var(--rec)" hidden></p>
       <div class="panel ready" id="unsaved" role="status" style="border-color:var(--rec)" hidden><span><b>This recording isn’t saved yet.</b> It will be lost if you close or refresh this tab.</span><button class="btn primary" id="btn-save-now" type="button">Save full video</button></div>
@@ -472,6 +478,7 @@ body.pip .float-head{display:flex}
           <button class="btn" id="btn-reel" type="button">Make one video</button>
           <span id="reel-out" class="toolbar"></span>
         </div>
+        <div class="reel-name"><label for="reel-name">Highlights name</label><input id="reel-name" maxlength="80" autocomplete="off"></div>
         <p id="export-msg" role="status" hidden></p>
         <p class="share-help" id="share-help" hidden></p>
       </div>
@@ -584,7 +591,7 @@ const ICON = {
 const S = {
   notes: [], clips: [], mode: 'idle', kind: 'screen', acc: 0, startedAt: 0,
   recorder: null, chunks: [], streams: [], ac: null, mime: '',
-  videoUrl: null, videoName: '', videoBlob: null, savedVideo: true, savedNotes: true,
+  title: '', reelName: '', videoUrl: null, videoName: '', videoBlob: null, savedVideo: true, savedNotes: true,
   pip: null, editingClip: null, previewEnd: null, exporting: null, reel: null, reelKey: '',
   selNotes: new Set(), selClips: new Set(), cat: '', sub: '', queue: null, playingId: null
 };
@@ -845,6 +852,7 @@ function setFilm(rec, byHand){
 }
 function filmFor(name){ // the notes file knows best, then your usual setting for recordings made here
   const f = S.filmNote; if (f && f.stem && name.startsWith(f.stem)) return f.rec;
+  const known = loadPref('screen-notes-films', {})[name.replace(/( \(\d+\))?\.[^.]+$/, '')]; if (FILMS.includes(known)) return known;
   return /^screen-notes-/.test(name) ? loadPref('screen-notes-film', 1) : 1;
 }
 const RATE = { want: 1, theirs: 0, fights: 0, since: 0, next: 0, told: false };
@@ -1217,7 +1225,7 @@ $('#btn-start').onclick = async () => {
 
 function beginClock(kind){
   S.kind = kind; S.acc = 0; S.startedAt = performance.now(); S.mode = 'recording';
-  S.notes = []; S.clips = []; S.savedNotes = true; S.reel = null; S.selNotes.clear(); S.selClips.clear(); H.reset();
+  S.notes = []; S.clips = []; S.savedNotes = true; S.reel = null; S.selNotes.clear(); S.selClips.clear(); H.reset(); S.title = $('#title-rec').value.trim(); S.reelName = ''; $('#title-rec').value = '';
   if (kind === 'phone') S.recorder = null;
   stopVoiceNotes(); clearVoice();
   $('#preview').hidden = kind !== 'screen';
@@ -1390,7 +1398,7 @@ function paintReady(){ const n = presentList().length; $('#ready').hidden = !n |
 function pGo(i){
   if (i < 0 || i >= P.list.length) return;
   P.i = i; P.done = false; const c = P.list[i];
-  $('#p-note').textContent = c.caption || 'No note'; $('#p-meta').textContent = `Clip ${i + 1} of ${P.list.length} · ${[c.main, ...c.tags].join(', ')}`;
+  $('#p-note').textContent = c.caption || 'No note'; $('#p-meta').textContent = `${reelTitle() ? (tidyName(S.reelName) || tidyName(S.title)) + ' · ' : ''}Clip ${i + 1} of ${P.list.length} · ${[c.main, ...c.tags].join(', ')}`;
   $('#p-prev').disabled = !i; $('#p-next').disabled = i === P.list.length - 1;
   pv.playbackRate = real(1); pv.currentTime = c.start; pv.play().catch(() => pv.addEventListener('seeked', () => pv.play().catch(() => {}), { once: true }));
 }
@@ -1569,7 +1577,7 @@ async function makeVoiceNotes(blob = V.blob){
 }
 $('#btn-voice-go').onclick = () => makeVoiceNotes();
 $('#btn-voice-stop').onclick = () => { stopVoiceNotes(); paintVoice('Stopped. The notes made so far are kept.'); };
-$('#btn-voice-save').onclick = () => { download(V.blob, V.name); V.saved = true; };
+$('#btn-voice-save').onclick = () => { download(V.blob, tidyName(S.title) ? `${tidyName(S.title)}-voice.${V.name.split('.').pop()}` : V.name); V.saved = true; };
 $('#btn-voice-video').onclick = async () => {
   if (S.videoFile && S.videoFile.size > 1.9e9) { paintVoice('This video is too big to read the sound from. Choose the separate voice file instead.'); return; }
   makeVoiceNotes(S.videoFile);
@@ -1670,6 +1678,7 @@ function renderReview(){
   $('#btn-save-video').hidden = !(has && S.videoBlob);
   $('#btn-replace-video').hidden = !has;
   if (!V.run) paintVoice();
+  paintNames();
   renderNotesList();
   renderClips();
 }
@@ -2129,10 +2138,10 @@ function renderClips(){
     reelBtn.title = sel.length < 2 ? 'Select two or more clips to join them into one video' : '';
     reelBtn.onclick = () => makeReel(sel, reelKey);
     if (S.reel) {
-      const name = `highlights-${stamp()}.${extFor(S.reel.type)}`;
+      const reel = S.reel;
       const sv = document.createElement('button'); sv.type = 'button'; sv.className = 'btn sm primary';
-      sv.textContent = `Save reel (${(S.reel.size/1048576).toFixed(1)} MB)`; sv.onclick = () => download(S.reel, name); out.append(sv);
-      if (canShareFiles) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'btn sm'; sh.textContent = 'Share reel'; sh.onclick = () => shareBlobs([S.reel], [name]); out.append(sh); }
+      sv.textContent = `Save reel (${(S.reel.size/1048576).toFixed(1)} MB)`; sv.onclick = () => download(reel, reelFile(reel)); out.append(sv);
+      if (canShareFiles) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'btn sm'; sh.textContent = 'Share reel'; sh.onclick = () => shareBlobs([reel], [reelFile(reel)]); out.append(sh); }
     }
   }
   $('#share-help').textContent = canShareFiles
@@ -2145,13 +2154,28 @@ $('#clip-selall').onchange = () => {
   shown.forEach(c => $('#clip-selall').checked ? S.selClips.add(c.id) : S.selClips.delete(c.id));
   renderClips();
 };
-function clipFile(c){ return `${clipName(c)}.${extFor(c.blob ? c.blob.type : 'video/mp4')}`; }
+/* ---------- names for files ---------- */
+// Only characters that every computer and phone accepts in a file name
+function tidyName(t){ return String(t || '').replace(/[\/\\:*?"<>|#%\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|[. ]+$/g, '').slice(0, 80).trim(); }
+function filmBase(){ return tidyName(S.title) || (S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`); }
+function videoFile(){ return S.videoBlob && tidyName(S.title) ? `${tidyName(S.title)}.${extFor(S.videoBlob.type)}` : S.videoName; }
+function reelTitle(){ return tidyName(S.reelName) || (tidyName(S.title) ? `${tidyName(S.title)} highlights` : ''); }
+function reelFile(b){ return `${reelTitle() || `highlights-${stamp()}`}.${extFor(b.type)}`; }
+function paintNames(){
+  for (const [id, v] of [['#title-rev', S.title], ['#reel-name', S.reelName]]) if (document.activeElement !== $(id)) $(id).value = v || '';
+  $('#named').hidden = !S.videoUrl && !S.notes.length;
+  $('#reel-name').placeholder = tidyName(S.title) ? `${tidyName(S.title)} highlights` : 'Name your highlights';
+  $('#title-hint').textContent = tidyName(S.title) ? `Files you save or share will start with “${tidyName(S.title)}”.` : 'Used for the video, notes, clips and highlights you save or share.';
+}
+$('#title-rev').addEventListener('input', e => { S.title = e.target.value; S.savedNotes = false; paintNames(); });
+$('#reel-name').addEventListener('input', e => { S.reelName = e.target.value; S.savedNotes = false; });
+function clipFile(c){ return `${tidyName(S.title) ? tidyName(S.title) + ' ' : ''}${clipName(c)}.${extFor(c.blob ? c.blob.type : 'video/mp4')}`; }
 async function shareBlobs(blobs, names){
   const files = blobs.map((b, i) => new File([b], names[i], { type: b.type }));
   if (!navigator.canShare || !navigator.canShare({ files })) {
     toast('These files can’t be shared from here. Save them and attach them instead.'); return;
   }
-  try { await navigator.share({ files, title: files.length === 1 ? names[0] : `${files.length} clips` }); }
+  try { await navigator.share({ files, title: files.length === 1 ? names[0].replace(/\.[^.]+$/, '') : `${tidyName(S.title) || 'Film'}: ${files.length} clips` }); }
   catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Save the clips and send them instead.'); }
 }
 
@@ -2195,7 +2219,7 @@ async function zip(files){
 }
 async function saveClips(sel){
   if (sel.length === 1) { download(sel[0].blob, clipFile(sel[0])); return; }
-  download(await zip(sel.map(c => ({ name: clipFile(c), blob: c.blob }))), `clips-${stamp()}.zip`);
+  download(await zip(sel.map(c => ({ name: clipFile(c), blob: c.blob }))), `${tidyName(S.title) ? tidyName(S.title) + ' clips' : `clips-${stamp()}`}.zip`);
   exportMsg(`Saved ${sel.length} clips in one zip file in your Downloads. Double-click it to open them.`);
 }
 function exportMsg(m, bad){ const e = $('#export-msg'); e.hidden = !m; e.textContent = m || ''; e.classList.toggle('bad', !!bad); }
@@ -2432,7 +2456,7 @@ async function makeSelected(){
 async function makeReel(sel, key){
   if (S.exporting || sel.length < 2) return;
   const blob = await runExport('reel', sel, `Making one video from ${sel.length} clips.`);
-  if (blob) { S.reel = blob; S.reelKey = key; download(blob, `highlights-${stamp()}.${extFor(blob.type)}`); exportMsg('Your video has been downloaded.'); }
+  if (blob) { S.reel = blob; S.reelKey = key; { const f = reelFile(blob); download(blob, f); exportMsg(`Downloaded “${f}”.`); } }
   else exportMsg(S.exportError === 'cancelled' ? 'Cancelled.' : `The video could not be made: ${S.exportError}.${EXTRA}`, S.exportError !== 'cancelled');
   renderClips();
 }
@@ -2440,11 +2464,13 @@ async function makeReel(sel, key){
 /* ---------- save / load ---------- */
 $('#btn-save-video').onclick = () => {
   if (!S.videoBlob) return;
-  download(S.videoBlob, S.videoName); S.savedVideo = true;
+  const f = videoFile(); download(S.videoBlob, f); S.savedVideo = true;
+  // remember this film's recorded speed under its new name, in case the video is opened without its notes
+  const known = loadPref('screen-notes-films', {}); known[f.replace(/\.[^.]+$/, '')] = FILM.rec; savePref('screen-notes-films', Object.fromEntries(Object.entries(known).slice(-60)));
 };
 $('#btn-save-notes').onclick = () => {
-  const base = S.videoName ? S.videoName.replace(/\.[^.]+$/, '') : `screen-notes-${stamp()}`;
-  const data = { app: 'screen-notes', version: 4, video: S.videoName || null, savedAt: new Date().toISOString(),
+  const base = filmBase();
+  const data = { app: 'screen-notes', version: 4, title: S.title || '', highlights: S.reelName || '', video: videoFile() || null, savedAt: new Date().toISOString(),
                  notes: sorted().map(n => ({ t: n.t, time: fmt(n.t), text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(n.said != null ? { said: n.said, spoke: n.spoke } : {}) })),
                  filmSpeed: FILM.rec, subcategories: OWN, words: LEARN.words, corrections: LEARN.fixes,
                  clips: S.clips.map(c => ({ start: c.start, end: c.end, caption: c.caption, main: c.main, tags: c.tags, showCaption: c.showCaption })) };
@@ -2465,7 +2491,7 @@ $('#btn-shift').onclick = () => {
   });
 };
 
-function loadVideoFile(f){ S.videoBlob = null; S.savedVideo = true; setVideo(f, f.name); renderReview(); player.focus(); }
+function loadVideoFile(f){ if (S.videoUrl && S.videoName !== f.name && !(S.filmNote && S.filmNote.stem && f.name.startsWith(S.filmNote.stem))) S.title = S.reelName = ''; S.videoBlob = null; S.savedVideo = true; setVideo(f, f.name); renderReview(); player.focus(); }
 async function loadNotesFile(f){
   const text = await f.text();
   let notes = [], clips = [];
@@ -2475,6 +2501,8 @@ async function loadNotesFile(f){
     const arr = Array.isArray(j) ? j : (j.notes || []);
     notes = arr.filter(n => n && typeof n.text === 'string').map(n => ({ t: Number(n.t ?? parseTime(n.time || '0')) || 0, text: n.text, ...(n.voice ? { voice: true } : {}), ...(n.edited ? { edited: true } : {}), ...(isFinite(n.said) && isFinite(n.spoke) ? { said: +n.said, spoke: +n.spoke } : {}) }));
     (Array.isArray(j.subcategories) ? j.subcategories : []).forEach(addSub);
+    if (typeof j.title === 'string') S.title = j.title.slice(0, 80); else S.title = '';
+    S.reelName = typeof j.highlights === 'string' ? j.highlights.slice(0, 80) : '';
     if (FILMS.includes(j.filmSpeed)) { S.filmNote = { stem: String(j.video || '').replace(/\.[^.]+$/, ''), rec: j.filmSpeed }; if (S.videoUrl && !S.exporting) setFilm(j.filmSpeed); }
     strs(j.words, 40).forEach(w => addWord(w)); (Array.isArray(j.corrections) ? j.corrections : []).filter(okFix).forEach(f => { if (!LEARN.fixes.some(x => x.from === plain(f.from).join(' '))) addFix(f.from, f.to); }); saveLearn();
     clips = (j.clips || []).filter(c => c && isFinite(c.start) && isFinite(c.end))

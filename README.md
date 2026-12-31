@@ -16,4 +16,6 @@ Clips are cut with [Mediabunny](https://mediabunny.dev) (MPL-2.0) without playin
 
 If the film was playing faster while you recorded it, choose that speed and Screen Notes plays, presents and cuts clips at real speed, with voices at their normal pitch.
 
+Name a film and its highlights, and the names are used for every file you save or share.
+
 Everything runs in your browser. Recordings, notes and clips stay on your computer; nothing is uploaded. Works best in Chrome or Edge on a computer.
